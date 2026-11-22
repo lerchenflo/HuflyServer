@@ -28,7 +28,7 @@ class PublicWebsiteTest {
             status { isOk() }
             forwardedUrl("index.html")
         }
-        mockMvc.get("/index.html").andExpect {
+        mockMvc.startPage().andExpect {
             status { isOk() }
             content { contentTypeCompatibleWith(MediaType.TEXT_HTML) }
         }
@@ -74,8 +74,8 @@ class PublicWebsiteTest {
 
     @Test
     fun `pages show the configured contact email instead of a placeholder`() {
-        for (page in listOf("/index.html", "/konto-loeschen.html", "/impressum.html", "/datenschutz.html")) {
-            mockMvc.get(page).andExpect {
+        for (page in listOf("/", "/konto-loeschen.html", "/impressum.html", "/datenschutz.html")) {
+            mockMvc.page(page).andExpect {
                 status { isOk() }
                 content { string(containsString("mailto:test-contact@example.org")) }
                 content { string(not(containsString("{{CONTACT_EMAIL}}"))) }
@@ -87,8 +87,8 @@ class PublicWebsiteTest {
 
     @Test
     fun `every page has the theme toggle`() {
-        for (page in listOf("/index.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
-            mockMvc.get(page).andExpect {
+        for (page in listOf("/", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
+            mockMvc.page(page).andExpect {
                 content { string(containsString("""src="/assets/theme.js"""")) }
                 content { string(containsString("""class="theme-toggle"""")) }
             }

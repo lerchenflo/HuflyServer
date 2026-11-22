@@ -1,0 +1,14 @@
+# Allowlist: only the public website and what it needs to render. Everything else is the app's API.
+# konto-loeschen.html stays crawlable so search engines can read its noindex tag.
+# The sitemap must be allowed too: Google respects robots.txt when fetching it.
+User-agent: *
+Allow: /$
+Allow: /impressum.html
+Allow: /datenschutz.html
+Allow: /konto-loeschen.html
+Allow: /assets/
+Allow: /favicon.svg
+Allow: /sitemap.xml
+Disallow: /
+
+Sitemap: https://hufly.lerchenflo.eu/sitemap.xml

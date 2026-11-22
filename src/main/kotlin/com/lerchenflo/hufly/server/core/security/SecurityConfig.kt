@@ -1,5 +1,6 @@
 package com.lerchenflo.hufly.server.core.security
 
+import jakarta.servlet.DispatcherType
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -18,7 +19,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.provisioning.InMemoryUserDetailsManager
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter
@@ -28,6 +28,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 @EnableWebSecurity
 class SecurityConfig(
     private val jwtAuthFilter: JwtAuthFilter,
+    private val unauthenticatedEntryPoint: UnauthenticatedEntryPoint,
 ) {
 
     /**
@@ -92,12 +93,14 @@ class SecurityConfig(
         .authorizeHttpRequests { auth ->
             auth
                 .requestMatchers("/auth/**").permitAll()
-                // Public sales website from resources/static
-                .requestMatchers("/", "/index.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html", "/assets/**", "/favicon.svg").permitAll()
+                // Public sales website from resources/static; /index.html only via the forward from "/", else 301 to "/"
+                .requestMatchers("/", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html", "/assets/**", "/favicon.svg").permitAll()
+                .requestMatchers("/robots.txt", "/sitemap.xml").permitAll()
+                .dispatcherTypeMatchers(DispatcherType.FORWARD).permitAll()
                 .requestMatchers("/error").permitAll()
                 .anyRequest().authenticated()
         }
-        .exceptionHandling { it.authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)) }
+        .exceptionHandling { it.authenticationEntryPoint(unauthenticatedEntryPoint) }
         .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
         .addFilterAfter(FailedRequestLog(errorAttributes), JwtAuthFilter::class.java)
         .build()
