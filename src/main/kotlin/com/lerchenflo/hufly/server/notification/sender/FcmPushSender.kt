@@ -60,10 +60,7 @@ class FcmPushSender(@Value("\${push.fcm.credentials-file:}") credentialsFile: St
             PushResult.SENT
         } catch (e: FirebaseMessagingException) {
             log.warn("FCM send failed: {} {}", e.messagingErrorCode, e.message)
-            when (e.messagingErrorCode) {
-                MessagingErrorCode.UNREGISTERED, MessagingErrorCode.INVALID_ARGUMENT, MessagingErrorCode.SENDER_ID_MISMATCH -> PushResult.INVALID_TOKEN
-                else -> PushResult.FAILED
-            }
+            fcmResult(e.messagingErrorCode)
         }
     }
 
@@ -71,4 +68,10 @@ class FcmPushSender(@Value("\${push.fcm.credentials-file:}") credentialsFile: St
         const val CHANNEL_ID = "hufly_default"
         private const val APP_NAME = "hufly"
     }
+}
+
+/** INVALID_ARGUMENT keeps the token: FCM also answers it for a broken message, which would wipe every token it reached. */
+internal fun fcmResult(code: MessagingErrorCode?): PushResult = when (code) {
+    MessagingErrorCode.UNREGISTERED, MessagingErrorCode.SENDER_ID_MISMATCH -> PushResult.INVALID_TOKEN
+    else -> PushResult.FAILED
 }
