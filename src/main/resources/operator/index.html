@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>Hufly Ställe</title>
 <style>
@@ -64,20 +65,24 @@ button:disabled { opacity: .5; cursor: default; }
 }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th { text-align: left; font-weight: 500; color: var(--on-surface-variant); font-size: 13px; padding: 0 12px 8px 0; }
-td { border-top: 1px solid var(--outline-variant); padding: 10px 12px 10px 0; }
+td { border-top: 1px solid var(--outline-variant); padding: 10px 12px 10px 0; overflow-wrap: anywhere; }
 .chip { font-size: 12px; padding: 2px 10px; border-radius: 8px; border: 1px solid var(--outline); white-space: nowrap; }
 .empty { color: var(--on-surface-variant); }
+.muted { color: var(--on-surface-variant); font-size: 13px; }
+form.search { grid-template-columns: 1fr auto; align-items: end; }
+form.search button { grid-column: auto; }
 button.danger { background: transparent; color: var(--error, #BA1A1A); border: 1px solid currentColor; padding: 4px 14px; font-size: 14px; }
 @media (max-width: 600px) {
   form { grid-template-columns: 1fr; }
-  th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4) { display: none; }
+  #stableTable :is(th, td):is(:nth-child(3), :nth-child(4)),
+  #accountTable :is(th, td):is(:nth-child(2), :nth-child(4)) { display: none; }
 }
 </style>
 </head>
 <body>
 <main>
   <h1><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#6750A4"/><path d="M19 14v18a13 13 0 0 0 26 0V14" fill="none" stroke="#EADDFF" stroke-width="8" stroke-linecap="round"/><g fill="#6750A4"><circle cx="19" cy="24" r="2.4"/><circle cx="45" cy="24" r="2.4"/><circle cx="22" cy="38" r="2.4"/><circle cx="42" cy="38" r="2.4"/></g></svg>Hufly Ställe</h1>
-  <p class="subtitle">Ställe mit ihrem Admin anlegen und löschen.</p>
+  <p class="subtitle">Ställe mit ihrem Admin anlegen und löschen, vergessene Passwörter neu setzen.</p>
 
   <section class="card">
     <h2>Neuer Stall</h2>
@@ -98,14 +103,35 @@ button.danger { background: transparent; color: var(--error, #BA1A1A); border: 1
 
   <section class="card">
     <h2>Ställe</h2>
-    <table>
+    <table id="stableTable">
       <thead><tr><th>Stall</th><th>Admin</th><th>Abo</th><th>Angelegt</th><th></th></tr></thead>
       <tbody id="stables"><tr><td colspan="5" class="empty">Lädt …</td></tr></tbody>
     </table>
   </section>
+
+  <section class="card">
+    <h2>Passwort neu setzen</h2>
+    <form id="search" class="search">
+      <label>E-Mail oder Name (mind. 2 Zeichen)
+        <input name="query" required minlength="2" maxlength="100" autocomplete="off" spellcheck="false">
+      </label>
+      <button type="submit">Suchen</button>
+    </form>
+    <form id="newPassword" style="margin-top: 16px">
+      <label class="wide">Neues Passwort (leer lassen, dann wird eines erzeugt; mind. 8 Zeichen)
+        <input name="password" maxlength="72" autocomplete="off" spellcheck="false">
+      </label>
+    </form>
+    <div id="passwordResult" class="result" role="status"></div>
+    <table id="accountTable" style="margin-top: 20px">
+      <thead><tr><th>Login</th><th>Ställe</th><th>Passwort</th><th>Angelegt</th><th></th></tr></thead>
+      <tbody id="accounts"><tr><td colspan="5" class="empty">Noch nicht gesucht.</td></tr></tbody>
+    </table>
+  </section>
 </main>
 <script>
-const api = location.pathname.replace(/\/$/, '') + '/api/stables';
+const base = location.pathname.replace(/\/$/, '') + '/api';
+const api = base + '/stables';
 const statusText = { TRIAL: 'Testphase', ACTIVE: 'Aktiv', EXPIRED: 'Abgelaufen' };
 
 function cell(text) {
@@ -159,6 +185,87 @@ async function loadStables() {
     body.append(row);
   }
 }
+
+function emptyRow(body, text) {
+  const row = document.createElement('tr');
+  const td = cell(text);
+  td.colSpan = 5; td.className = 'empty';
+  row.append(td); body.append(row);
+}
+
+let lastQuery = null;
+
+async function searchAccounts(query) {
+  lastQuery = query;
+  const body = document.getElementById('accounts');
+  const response = await fetch(`${base}/accounts?query=${encodeURIComponent(query)}`, { credentials: 'same-origin' });
+  const accounts = response.ok ? await response.json() : [];
+  body.replaceChildren();
+  if (accounts.length === 0) {
+    emptyRow(body, response.ok ? 'Kein Login gefunden.' : response.status === 400 ? 'Bitte 2 bis 100 Zeichen eingeben.' : 'Suche fehlgeschlagen.');
+    return;
+  }
+  for (const account of accounts) {
+    const row = document.createElement('tr');
+    const login = cell(account.email);
+    const name = document.createElement('div');
+    name.className = 'muted'; name.textContent = account.displayName;
+    login.append(name);
+    const stables = account.stables.map(s => s.admin ? `${s.name} (Admin)` : s.name).join(', ');
+    row.append(login, cell(stables || '–'), cell(account.mustChangePassword ? 'muss ändern' : '–'),
+      cell(new Date(account.createdAt).toLocaleDateString('de-AT')), resetCell(account));
+    body.append(row);
+  }
+  if (accounts.length === 50) emptyRow(body, 'Nur die ersten 50 Treffer. Genauer suchen für mehr.');
+}
+
+function resetCell(account) {
+  const td = cell('');
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'danger'; button.textContent = 'Neues Passwort';
+  button.addEventListener('click', async () => {
+    const input = document.querySelector('#newPassword input[name="password"]');
+    const typed = input.value;
+    const what = typed.trim() === '' ? 'ein erzeugtes Passwort' : 'das eingegebene Passwort';
+    if (!confirm(`Für ${account.email} ${what} setzen?\n\nDer Login wird auf allen Geräten abgemeldet und muss das Passwort nach dem nächsten Login ändern.`)) return;
+    const result = document.getElementById('passwordResult');
+    result.className = 'result';
+    button.disabled = true;
+    try {
+      const response = await fetch(`${base}/accounts/${encodeURIComponent(account.id)}/password`, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: typed })
+      });
+      result.replaceChildren();
+      if (response.ok) {
+        const reset = await response.json();
+        result.className = 'result ok';
+        result.append(`Neues Passwort für ${reset.email} (wird nur jetzt angezeigt, muss nach dem Login geändert werden):`,
+          document.createElement('br'));
+        const password = document.createElement('span');
+        password.className = 'password'; password.textContent = reset.password;
+        result.append(password);
+        input.value = '';
+        if (lastQuery !== null) searchAccounts(lastQuery);
+      } else {
+        result.className = 'result err';
+        result.textContent = response.status === 400 ? 'Passwort braucht mindestens 8 Zeichen und höchstens 72 Bytes.'
+          : response.status === 404 ? 'Diesen Login gibt es nicht mehr.' : `Fehler ${response.status}.`;
+      }
+    } finally {
+      button.disabled = false;
+    }
+  });
+  td.append(button);
+  return td;
+}
+
+document.getElementById('newPassword').addEventListener('submit', (event) => event.preventDefault());
+
+document.getElementById('search').addEventListener('submit', (event) => {
+  event.preventDefault();
+  searchAccounts(new FormData(event.target).get('query').trim());
+});
 
 document.getElementById('create').addEventListener('submit', async (event) => {
   event.preventDefault();
