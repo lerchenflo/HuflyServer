@@ -1,10 +1,13 @@
 package com.lerchenflo.hufly.server.operator
 
+import com.lerchenflo.hufly.server.core.security.HashEncoder
 import com.lerchenflo.hufly.server.core.security.JwtService
+import com.lerchenflo.hufly.server.repository.FakeAccountRepository
 import com.lerchenflo.hufly.server.repository.FakeRepositoryConfig
 import com.lerchenflo.hufly.server.repository.FakeStableRepository
 import com.lerchenflo.hufly.server.repository.FakeUserRepository
 import com.lerchenflo.hufly.server.testdata.STABLE_ID
+import com.lerchenflo.hufly.server.testdata.testAccount
 import com.lerchenflo.hufly.server.testdata.testStable
 import com.lerchenflo.hufly.server.testdata.testUser
 import org.springframework.beans.factory.annotation.Autowired
@@ -17,9 +20,11 @@ import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import tools.jackson.databind.ObjectMapper
+import org.bson.types.ObjectId
 import java.util.Base64
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** Onboarding website: the operator creates a stable with its first admin (BIZ-1, BIZ-2). */
 @SpringBootTest(properties = ["operator.path=/office-t3st", "operator.username=operator", "operator.password=operator-secret-123"])
@@ -32,6 +37,8 @@ class OperatorControllerTest {
     @Autowired lateinit var objectMapper: ObjectMapper
     @Autowired lateinit var userRepository: FakeUserRepository
     @Autowired lateinit var stableRepository: FakeStableRepository
+    @Autowired lateinit var accountRepository: FakeAccountRepository
+    @Autowired lateinit var hashEncoder: HashEncoder
 
     private val stableAdmin = testUser(email = "admin@hufly.test")
 
@@ -168,5 +175,166 @@ class OperatorControllerTest {
             contentType = MediaType.APPLICATION_JSON
             content = """{"confirmName":"Teststall"}"""
         }.andExpect { status { isUnauthorized() } }
+    }
+
+    // Operator password reset: there is no email service yet, so the operator sets new passwords for forgotten ones.
+
+    private fun saveLogin(email: String, password: String = "old-password-1", deleted: Boolean = false) =
+        accountRepository.save(testAccount(email = email, hashedPassword = hashEncoder.encode(password), deleted = deleted))
+
+    private fun search(query: String) = mockMvc.get("/office-t3st/api/accounts") {
+        header("Authorization", basic())
+        param("query", query)
+    }
+
+    private fun resetPassword(accountId: ObjectId, json: String = "{}") =
+        mockMvc.post("/office-t3st/api/accounts/${accountId.toHexString()}/password") {
+            header("Authorization", basic())
+            contentType = MediaType.APPLICATION_JSON
+            content = json
+        }
+
+    private fun loginWorks(email: String, password: String): Boolean = mockMvc.post("/auth/login") {
+        contentType = MediaType.APPLICATION_JSON
+        content = """{"email":"$email","password":"$password"}"""
+    }.andReturn().response.status == 200
+
+    @Test
+    fun `operator finds a login by part of its email with its stables`() {
+        val stableAdminLogin = accountRepository.findById(stableAdmin.accountId)!!
+
+        search("ADMIN@huf").andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].id") { value(stableAdminLogin.id.toHexString()) }
+            jsonPath("$[0].email") { value("admin@hufly.test") }
+            jsonPath("$[0].displayName") { value(stableAdminLogin.displayName) }
+            jsonPath("$[0].createdAt") { value(stableAdminLogin.createdAt) }
+            jsonPath("$[0].mustChangePassword") { value(false) }
+            jsonPath("$[0].stables[0].id") { value(STABLE_ID.toHexString()) }
+            jsonPath("$[0].stables[0].name") { value("Teststall") }
+            jsonPath("$[0].stables[0].admin") { value(true) }
+            jsonPath("$[0].hashedPassword") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun `operator finds a login by part of its name, without stables when it has none`() {
+        accountRepository.save(testAccount(email = "x@hufly.test").copy(displayName = "Anna Lerchenmüller"))
+
+        search("lerchenm").andExpect {
+            status { isOk() }
+            jsonPath("$.length()") { value(1) }
+            jsonPath("$[0].email") { value("x@hufly.test") }
+            jsonPath("$[0].stables.length()") { value(0) }
+        }
+    }
+
+    @Test
+    fun `deleted logins are not found`() {
+        saveLogin("gone@hufly.test", deleted = true)
+
+        search("gone@").andExpect { jsonPath("$.length()") { value(0) } }
+    }
+
+    @Test
+    fun `the search returns at most 50 logins`() {
+        repeat(51) { saveLogin("many$it@hufly.test") }
+
+        search("many").andExpect { jsonPath("$.length()") { value(50) } }
+    }
+
+    @Test
+    fun `a too short or too long search answers 400`() {
+        search(" a ").andExpect { status { isBadRequest() } }
+        search("a".repeat(101)).andExpect { status { isBadRequest() } }
+        mockMvc.get("/office-t3st/api/accounts") { header("Authorization", basic()) }.andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `searching needs operator credentials`() {
+        mockMvc.get("/office-t3st/api/accounts") { param("query", "admin") }.andExpect { status { isUnauthorized() } }
+        mockMvc.get("/office-t3st/api/accounts") {
+            header("Authorization", "Bearer ${jwtService.generateAccessToken(stableAdmin.id)}")
+            param("query", "admin")
+        }.andExpect { status { is4xxClientError() } }
+    }
+
+    @Test
+    fun `without a password the server generates one, shown once, and the user must change it`() {
+        val login = saveLogin("forgot@hufly.test")
+
+        val body = resetPassword(login.id).andExpect {
+            status { isOk() }
+            jsonPath("$.email") { value("forgot@hufly.test") }
+            header { string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")) }
+        }.andReturn().response.contentAsString
+        val password = objectMapper.readTree(body)["password"].asString()
+
+        assertTrue(password.length >= 12)
+        assertTrue(loginWorks("forgot@hufly.test", password))
+        assertTrue(!loginWorks("forgot@hufly.test", "old-password-1"))
+        assertTrue(accountRepository.findById(login.id)!!.mustChangePassword)
+    }
+
+    @Test
+    fun `the operator can type the new password`() {
+        val login = saveLogin("typed@hufly.test")
+
+        resetPassword(login.id, """{"password":"chosen-pass-42"}""").andExpect {
+            status { isOk() }
+            jsonPath("$.password") { value("chosen-pass-42") }
+        }
+
+        assertTrue(loginWorks("typed@hufly.test", "chosen-pass-42"))
+        assertTrue(accountRepository.findById(login.id)!!.mustChangePassword)
+    }
+
+    @Test
+    fun `an empty typed password means generate one`() {
+        val login = saveLogin("blank@hufly.test")
+
+        val body = resetPassword(login.id, """{"password":"  "}""").andExpect { status { isOk() } }.andReturn().response.contentAsString
+
+        assertTrue(loginWorks("blank@hufly.test", objectMapper.readTree(body)["password"].asString()))
+    }
+
+    @Test
+    fun `a typed password under 8 characters or over 72 bytes answers 400 and changes nothing`() {
+        val login = saveLogin("short@hufly.test")
+
+        resetPassword(login.id, """{"password":"short7!"}""").andExpect { status { isBadRequest() } }
+        resetPassword(login.id, """{"password":"${"ä".repeat(37)}"}""").andExpect { status { isBadRequest() } }
+
+        assertTrue(loginWorks("short@hufly.test", "old-password-1"))
+        assertTrue(!accountRepository.findById(login.id)!!.mustChangePassword)
+    }
+
+    @Test
+    fun `unknown, deleted and malformed logins answer 404 or 400`() {
+        resetPassword(ObjectId.get()).andExpect { status { isNotFound() } }
+        resetPassword(saveLogin("deleted@hufly.test", deleted = true).id).andExpect { status { isNotFound() } }
+        mockMvc.post("/office-t3st/api/accounts/not-an-id/password") {
+            header("Authorization", basic())
+            contentType = MediaType.APPLICATION_JSON
+            content = "{}"
+        }.andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `resetting needs operator credentials and JSON`() {
+        val login = saveLogin("guarded@hufly.test")
+
+        mockMvc.post("/office-t3st/api/accounts/${login.id.toHexString()}/password") {
+            contentType = MediaType.APPLICATION_JSON
+            content = "{}"
+        }.andExpect { status { isUnauthorized() } }
+        mockMvc.post("/office-t3st/api/accounts/${login.id.toHexString()}/password") {
+            header("Authorization", basic())
+            contentType = MediaType.APPLICATION_FORM_URLENCODED
+            content = "password=chosen-pass-42"
+        }.andExpect { status { isUnsupportedMediaType() } }
+
+        assertTrue(loginWorks("guarded@hufly.test", "old-password-1"))
     }
 }

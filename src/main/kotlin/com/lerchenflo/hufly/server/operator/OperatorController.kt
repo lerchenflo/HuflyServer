@@ -1,8 +1,13 @@
 package com.lerchenflo.hufly.server.operator
 
+import com.lerchenflo.hufly.server.core.Clock
+import com.lerchenflo.hufly.server.core.badRequest
+import com.lerchenflo.hufly.server.core.logging.LogUser
 import com.lerchenflo.hufly.server.core.parseObjectId
+import com.lerchenflo.hufly.server.core.security.HashEncoder
 import com.lerchenflo.hufly.server.core.security.OPERATOR_ROLE
 import com.lerchenflo.hufly.server.core.security.generatePassword
+import com.lerchenflo.hufly.server.repository.AccountRepository
 import com.lerchenflo.hufly.server.repository.StableRepository
 import com.lerchenflo.hufly.server.repository.UserRepository
 import com.lerchenflo.hufly.server.stable.StableDeletionService
@@ -12,6 +17,7 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import org.slf4j.LoggerFactory
 import org.springframework.core.io.ClassPathResource
 import org.springframework.core.io.Resource
 import org.springframework.http.HttpStatus
@@ -23,12 +29,14 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 
 /**
- * Operator website: creates stables with their first admin and deletes them with all their data. Lives under OPERATOR_PATH behind HTTP Basic
+ * Operator website: creates stables with their first admin, deletes them with all their data and sets new passwords for
+ * forgotten ones (no email service yet). Lives under OPERATOR_PATH behind HTTP Basic
  * (see `SecurityConfig.operatorFilterChain`). The page is not in `static/`, so it only exists under that path.
  */
 @RestController
@@ -38,7 +46,12 @@ class OperatorController(
     private val deletion: StableDeletionService,
     private val stableRepository: StableRepository,
     private val userRepository: UserRepository,
+    private val accountRepository: AccountRepository,
+    private val hashEncoder: HashEncoder,
+    private val clock: Clock,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     data class CreateStableRequest(
         @field:NotBlank @field:Size(max = 100) val stableName: String,
@@ -57,6 +70,22 @@ class OperatorController(
         val subscriptionStatus: SubscriptionStatus,
         val createdAt: Long,
     )
+
+    data class AccountStable(val id: String, val name: String, val admin: Boolean)
+
+    data class AccountSummary(
+        val id: String,
+        val email: String,
+        val displayName: String,
+        val createdAt: Long,
+        val mustChangePassword: Boolean,
+        val stables: List<AccountStable>,
+    )
+
+    /** Without [password] (or a blank one) the server generates it. */
+    data class ResetPasswordRequest(val password: String? = null)
+
+    data class PasswordResetResponse(val email: String, val password: String)
 
     @GetMapping(produces = [MediaType.TEXT_HTML_VALUE])
     fun page(): Resource {
@@ -93,6 +122,50 @@ class OperatorController(
     fun deleteStable(@PathVariable id: String, @Valid @RequestBody request: DeleteStableRequest) {
         requireOperator()
         deletion.deleteStable(parseObjectId(id), request.confirmName)
+    }
+
+    /** Live logins whose email or name contains [query], at most 50, with their stables. */
+    @GetMapping("/api/accounts")
+    fun searchAccounts(@RequestParam(required = false) query: String?): List<AccountSummary> {
+        requireOperator()
+        val text = query?.trim().orEmpty()
+        if (text.length !in 2..100) throw badRequest("query must have 2 to 100 characters")
+        val accounts = accountRepository
+            .findTop50ByDeletedFalseAndEmailContainingIgnoreCaseOrDeletedFalseAndDisplayNameContainingIgnoreCaseOrderByEmailAsc(text, text)
+        val memberships = userRepository.findByAccountIdInAndDeletedFalse(accounts.map { it.id }).groupBy { it.accountId }
+        val stables = memberships.values.flatten().map { it.stableId }.distinct()
+            .mapNotNull { stableRepository.findById(it) }.filterNot { it.deleted }.associateBy { it.id }
+        return accounts.map { account ->
+            AccountSummary(
+                id = account.id.toHexString(),
+                email = account.email,
+                displayName = account.displayName,
+                createdAt = account.createdAt,
+                mustChangePassword = account.mustChangePassword,
+                stables = memberships[account.id].orEmpty().mapNotNull { member ->
+                    stables[member.stableId]?.let { AccountStable(it.id.toHexString(), it.name, admin = it.adminUserId == member.id) }
+                },
+            )
+        }
+    }
+
+    /**
+     * Sets a new password for a forgotten one; the user must change it after the next login. Sessions stay. JSON only
+     * like [createStable]. BCrypt only reads 72 bytes, so longer typed passwords are refused.
+     */
+    @PostMapping("/api/accounts/{id}/password", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun resetPassword(@PathVariable id: String, @RequestBody request: ResetPasswordRequest): PasswordResetResponse {
+        requireOperator()
+        val typed = request.password?.takeIf { it.isNotBlank() }
+        if (typed != null && (typed.length < 8 || typed.toByteArray().size > 72)) {
+            throw badRequest("password must have 8 characters and at most 72 bytes")
+        }
+        val account = accountRepository.findById(parseObjectId(id))?.takeUnless { it.deleted }
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No such login")
+        val password = typed ?: generatePassword()
+        accountRepository.save(account.copy(hashedPassword = hashEncoder.encode(password), mustChangePassword = true, updatedAt = clock.millis()))
+        log.info("Operator set a new password for {}", LogUser(account.id))
+        return PasswordResetResponse(account.email, password)
     }
 
     /** Second line of defense in case a request reaches this controller outside the operator filter chain. */

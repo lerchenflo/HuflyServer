@@ -127,4 +127,22 @@ class MongoAccountRepositoriesTest {
         stableRepository.setNameAndPlace(stable.id, "Neu", null, 9L, admin)
         assertNull(stableRepository.findById(stable.id)!!.place)
     }
+
+    @Test
+    fun `the operator search matches email or name case-insensitively, literally, live logins only, by email`() {
+        val tag = ObjectId.get().toHexString().takeLast(8)
+        accountRepository.insert(testAccount(email = "b-$tag@hufly.test"))
+        accountRepository.insert(testAccount(email = "a-$tag@hufly.test"))
+        accountRepository.insert(testAccount(email = "named@hufly.test").copy(displayName = "Anna ${tag.uppercase()}"))
+        accountRepository.insert(testAccount(email = "gone-$tag@hufly.test", deleted = true))
+        accountRepository.insert(testAccount(email = "c-${tag}x.y@hufly.test"))
+
+        val found = accountRepository.findTop50ByDeletedFalseAndEmailContainingIgnoreCaseOrDeletedFalseAndDisplayNameContainingIgnoreCaseOrderByEmailAsc(tag, tag)
+        assertEquals(listOf("a-$tag@hufly.test", "b-$tag@hufly.test", "c-${tag}x.y@hufly.test", "named@hufly.test"), found.map { it.email })
+
+        val regexLike = "${tag}x.*"
+        assertEquals(emptyList(), accountRepository.findTop50ByDeletedFalseAndEmailContainingIgnoreCaseOrDeletedFalseAndDisplayNameContainingIgnoreCaseOrderByEmailAsc(regexLike, regexLike))
+        val dotLiteral = "${tag}x.y"
+        assertEquals(1, accountRepository.findTop50ByDeletedFalseAndEmailContainingIgnoreCaseOrDeletedFalseAndDisplayNameContainingIgnoreCaseOrderByEmailAsc(dotLiteral, dotLiteral).size)
+    }
 }

@@ -11,4 +11,9 @@ interface AccountRepository : Repository<Account, ObjectId> {
     fun findById(id: ObjectId): Account?
     fun findByIdIn(ids: Collection<ObjectId>): List<Account>
     fun findByEmail(email: String): Account?
+    /** Operator search: live logins whose email or name contains the text (case ignored, taken literally, not as a regex). */
+    fun findTop50ByDeletedFalseAndEmailContainingIgnoreCaseOrDeletedFalseAndDisplayNameContainingIgnoreCaseOrderByEmailAsc(
+        email: String,
+        displayName: String,
+    ): List<Account>
 }
