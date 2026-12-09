@@ -1,8 +1,10 @@
 package com.lerchenflo.hufly.server.operator
 
+import com.lerchenflo.hufly.server.authentication.model.RefreshToken
 import com.lerchenflo.hufly.server.core.security.HashEncoder
 import com.lerchenflo.hufly.server.core.security.JwtService
 import com.lerchenflo.hufly.server.repository.FakeAccountRepository
+import com.lerchenflo.hufly.server.repository.FakeRefreshTokenRepository
 import com.lerchenflo.hufly.server.repository.FakeRepositoryConfig
 import com.lerchenflo.hufly.server.repository.FakeStableRepository
 import com.lerchenflo.hufly.server.repository.FakeUserRepository
@@ -24,6 +26,7 @@ import org.bson.types.ObjectId
 import java.util.Base64
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Onboarding website: the operator creates a stable with its first admin (BIZ-1, BIZ-2). */
@@ -39,6 +42,7 @@ class OperatorControllerTest {
     @Autowired lateinit var stableRepository: FakeStableRepository
     @Autowired lateinit var accountRepository: FakeAccountRepository
     @Autowired lateinit var hashEncoder: HashEncoder
+    @Autowired lateinit var refreshTokenRepository: FakeRefreshTokenRepository
 
     private val stableAdmin = testUser(email = "admin@hufly.test")
 
@@ -275,6 +279,20 @@ class OperatorControllerTest {
         assertTrue(loginWorks("forgot@hufly.test", password))
         assertTrue(!loginWorks("forgot@hufly.test", "old-password-1"))
         assertTrue(accountRepository.findById(login.id)!!.mustChangePassword)
+    }
+
+    @Test
+    fun `a new password logs the login out everywhere, other logins stay`() {
+        val login = saveLogin("stolen@hufly.test")
+        val other = saveLogin("other@hufly.test")
+        refreshTokenRepository.save(RefreshToken(userId = login.id, hashedToken = "phone-${login.id}", expiresAt = Long.MAX_VALUE, createdAt = 0L))
+        refreshTokenRepository.save(RefreshToken(userId = login.id, hashedToken = "tablet-${login.id}", expiresAt = Long.MAX_VALUE, createdAt = 0L))
+        refreshTokenRepository.save(RefreshToken(userId = other.id, hashedToken = "phone-${other.id}", expiresAt = Long.MAX_VALUE, createdAt = 0L))
+
+        resetPassword(login.id).andExpect { status { isOk() } }
+
+        assertEquals(emptyList(), refreshTokenRepository.findByUserId(login.id))
+        assertEquals(1, refreshTokenRepository.findByUserId(other.id).size)
     }
 
     @Test

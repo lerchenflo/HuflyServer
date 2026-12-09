@@ -8,6 +8,7 @@ import com.lerchenflo.hufly.server.core.security.HashEncoder
 import com.lerchenflo.hufly.server.core.security.OPERATOR_ROLE
 import com.lerchenflo.hufly.server.core.security.generatePassword
 import com.lerchenflo.hufly.server.repository.AccountRepository
+import com.lerchenflo.hufly.server.repository.RefreshTokenRepository
 import com.lerchenflo.hufly.server.repository.StableRepository
 import com.lerchenflo.hufly.server.repository.UserRepository
 import com.lerchenflo.hufly.server.stable.StableDeletionService
@@ -47,6 +48,7 @@ class OperatorController(
     private val stableRepository: StableRepository,
     private val userRepository: UserRepository,
     private val accountRepository: AccountRepository,
+    private val refreshTokenRepository: RefreshTokenRepository,
     private val hashEncoder: HashEncoder,
     private val clock: Clock,
 ) {
@@ -150,8 +152,8 @@ class OperatorController(
     }
 
     /**
-     * Sets a new password for a forgotten one; the user must change it after the next login. Sessions stay. JSON only
-     * like [createStable]. BCrypt only reads 72 bytes, so longer typed passwords are refused.
+     * Sets a new password for a forgotten one and ends every session of the login; the user must change it after the
+     * next login. JSON only like [createStable]. BCrypt only reads 72 bytes, so longer typed passwords are refused.
      */
     @PostMapping("/api/accounts/{id}/password", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun resetPassword(@PathVariable id: String, @RequestBody request: ResetPasswordRequest): PasswordResetResponse {
@@ -164,6 +166,7 @@ class OperatorController(
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No such login")
         val password = typed ?: generatePassword()
         accountRepository.save(account.copy(hashedPassword = hashEncoder.encode(password), mustChangePassword = true, updatedAt = clock.millis()))
+        refreshTokenRepository.deleteByUserId(account.id)
         log.info("Operator set a new password for {}", LogUser(account.id))
         return PasswordResetResponse(account.email, password)
     }
