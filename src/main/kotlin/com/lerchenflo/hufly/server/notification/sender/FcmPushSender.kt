@@ -42,6 +42,8 @@ class FcmPushSender(@Value("\${push.fcm.credentials-file:}") credentialsFile: St
         null
     }
 
+    /** `setToken` also takes Firebase installation ids during FCM's transition; moving to `setFid` is in TODO.md. */
+    @Suppress("DEPRECATION")
     override fun send(token: String, message: PushMessage): PushResult {
         val messaging = messaging ?: return PushResult.FAILED
         val fcmMessage = Message.builder()

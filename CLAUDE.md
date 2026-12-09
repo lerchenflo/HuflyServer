@@ -62,6 +62,7 @@ New feature: package `<feature>/` with `Controller`, `Service`, optional `Lookup
 ## Commands
 
 - Tests: `./gradlew test`. Mongo integration tests (`repository/mongo/`, Testcontainers) run when Docker is up and skip otherwise. Version-sync queries need one there: derived queries with two conditions on `version` fail in real Mongo.
+- Dependency updates: `python3 scripts/check_updates.py` (`--pre` also lists pre-releases) checks the Gradle wrapper, plugins, versioned libraries and the Java toolchain against Maven Central, the Gradle Plugin Portal, services.gradle.org and Adoptium; reads only. Versionless dependencies follow the Spring Boot BOM. Bump, then `./gradlew wrapper --gradle-version <v>` for Gradle, then `./gradlew test`.
 - Docker CLI lives in `~/.docker/bin` (not on PATH): `export PATH="$HOME/.docker/bin:$PATH"`.
 - Run locally: `cp .env.example .env` (works as is; test admin `admin@hufly.test` / `hufly-admin-2026` in stable "Teststall", created on first start), `docker compose up --build -d`. Server on host port :8090, mongo-express (no auth, local only) on :8091.
 - `BOOTSTRAP_*` in `.env` creates a first stable and admin at startup if the email is unknown (`stable/StableBootstrap`), until the onboarding website exists.

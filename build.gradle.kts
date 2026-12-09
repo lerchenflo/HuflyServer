@@ -1,7 +1,7 @@
 plugins {
-    kotlin("jvm") version "2.4.20"
-    kotlin("plugin.spring") version "2.4.20"
-    id("org.springframework.boot") version "4.1.1"
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.spring") version "2.5.0"
+    id("org.springframework.boot") version "4.2.0"
     id("io.spring.dependency-management") version "1.1.7"
 }
 
@@ -30,7 +30,7 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin")
 
     // Push notifications: FCM for Android, APNs for iOS (like SchneaggchatV3server)
-    implementation("com.google.firebase:firebase-admin:9.9.0")
+    implementation("com.google.firebase:firebase-admin:9.12.0")
     implementation("com.eatthepath:pushy:0.15.6")
 
     implementation("io.jsonwebtoken:jjwt-api:0.13.0")
