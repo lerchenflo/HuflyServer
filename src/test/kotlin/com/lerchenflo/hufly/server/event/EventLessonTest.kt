@@ -130,7 +130,7 @@ class EventLessonTest {
     private fun answerDate(event: Event, user: User, key: Long, accepted: Boolean) =
         occurrenceService.answer(user, invitationOf(event, user).id, key, accepted)
 
-    private fun assertRefused(reason: String, block: () -> Unit) {
+    private fun assertRefused(reason: String, block: () -> Any?) {
         val e = assertFailsWith<ResponseStatusException> { block() }
         assertEquals(HttpStatus.CONFLICT to reason, e.statusCode to e.reason)
     }

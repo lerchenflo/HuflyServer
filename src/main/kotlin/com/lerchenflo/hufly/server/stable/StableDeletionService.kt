@@ -73,7 +73,7 @@ class StableDeletionService(
             taskOccurrenceRepository::deleteByStableId, noteRepository::deleteByStableId, absenceRepository::deleteByStableId,
             sentReminderRepository::deleteByStableId, sentEventReminderRepository::deleteByStableId, lessonOfferRepository::deleteByStableId,
             lessonLockRepository::deleteByStableId,
-        ).forEach { it(stableId) }
+        ).forEach { val _ = it(stableId) }
         members.map { it.accountId }.distinct().forEach { restampCreatingMembership(it, accountRepository, userRepository, clock.millis()) }
         stableRepository.deleteById(stableId)
         log.info("Stable {} \"{}\" deleted with {} users", stableId, stable.name, userIds.size)

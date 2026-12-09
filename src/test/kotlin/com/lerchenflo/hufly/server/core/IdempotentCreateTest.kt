@@ -13,7 +13,7 @@ class IdempotentCreateTest {
     @Test
     fun `without clientId every call creates`() {
         var created = 0
-        repeat(2) { idempotentCreate(null, existing = { error("no lookup") }) { created++; "new" } }
+        repeat(2) { val _ = idempotentCreate(null, existing = { error("no lookup") }) { created++; "new" } }
         assertEquals(2, created)
     }
 
