@@ -5,6 +5,7 @@ import com.lerchenflo.hufly.server.core.parseObjectId
 import com.lerchenflo.hufly.server.core.picture.pictureResponse
 import com.lerchenflo.hufly.server.core.security.currentSessionId
 import com.lerchenflo.hufly.server.core.security.requireAuth
+import com.lerchenflo.hufly.server.core.security.requireNewPassword
 import com.lerchenflo.hufly.server.core.sync.IdTimeStamp
 import com.lerchenflo.hufly.server.core.sync.SyncResponse
 import com.lerchenflo.hufly.server.core.sync.deltaSync
@@ -131,6 +132,7 @@ class UserController(
     @PostMapping("/me/password")
     fun changePassword(@Valid @RequestBody request: ChangePasswordRequest) {
         val account = accessService.requireAccount(requireAuth())
+        requireNewPassword(request.newPassword)
         userService.changePassword(account, request.oldPassword, request.newPassword, currentSessionId())
     }
 

@@ -7,6 +7,7 @@ import com.lerchenflo.hufly.server.core.parseObjectId
 import com.lerchenflo.hufly.server.core.security.HashEncoder
 import com.lerchenflo.hufly.server.core.security.OPERATOR_ROLE
 import com.lerchenflo.hufly.server.core.security.generatePassword
+import com.lerchenflo.hufly.server.core.security.requireNewPassword
 import com.lerchenflo.hufly.server.repository.AccountRepository
 import com.lerchenflo.hufly.server.repository.RefreshTokenRepository
 import com.lerchenflo.hufly.server.repository.StableRepository
@@ -153,15 +154,12 @@ class OperatorController(
 
     /**
      * Sets a new password for a forgotten one and ends every session of the login; the user must change it after the
-     * next login. JSON only like [createStable]. BCrypt only reads 72 bytes, so longer typed passwords are refused.
+     * next login. JSON only like [createStable].
      */
     @PostMapping("/api/accounts/{id}/password", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun resetPassword(@PathVariable id: String, @RequestBody request: ResetPasswordRequest): PasswordResetResponse {
         requireOperator()
-        val typed = request.password?.takeIf { it.isNotBlank() }
-        if (typed != null && (typed.length < 8 || typed.toByteArray().size > 72)) {
-            throw badRequest("password must have 8 characters and at most 72 bytes")
-        }
+        val typed = request.password?.takeIf { it.isNotBlank() }?.also(::requireNewPassword)
         val account = accountRepository.findById(parseObjectId(id))?.takeUnless { it.deleted }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No such login")
         val password = typed ?: generatePassword()

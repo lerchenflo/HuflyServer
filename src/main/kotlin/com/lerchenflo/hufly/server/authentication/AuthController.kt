@@ -4,6 +4,7 @@ import com.lerchenflo.hufly.server.authentication.model.DeviceType
 import com.lerchenflo.hufly.server.authentication.model.UNKNOWN_DEVICE_NAME
 import com.lerchenflo.hufly.server.core.security.LoginGuard
 import com.lerchenflo.hufly.server.core.security.requireAuth
+import com.lerchenflo.hufly.server.core.security.requireNewPassword
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
@@ -72,6 +73,7 @@ class AuthController(
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     fun register(@Valid @RequestBody request: RegisterRequest, servletRequest: HttpServletRequest): AuthService.TokenPair {
+        requireNewPassword(request.password)
         loginGuard.registration(servletRequest.remoteAddr)
         return authService.register(request.email, request.password, request.displayName, request.device())
     }
