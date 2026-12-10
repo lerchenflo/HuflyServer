@@ -77,12 +77,26 @@ class PublicWebsiteTest {
         for (page in listOf("/", "/konto-loeschen.html", "/impressum.html", "/datenschutz.html")) {
             mockMvc.page(page).andExpect {
                 status { isOk() }
-                content { string(containsString("mailto:test-contact@example.org")) }
+                if (page != "/") content { string(containsString("mailto:test-contact@example.org")) }
                 content { string(not(containsString("{{CONTACT_EMAIL}}"))) }
                 content { string(not(containsString("kontakt@hufly.app"))) }
             }
         }
         mockMvc.get("/").andExpect { forwardedUrl("index.html") }
+    }
+
+    @Test
+    fun `pages lead to self-signup instead of a demo request`() {
+        for (page in listOf("/", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
+            mockMvc.page(page).andExpect {
+                content { string(not(containsString("Demo anfragen"))) }
+                content { string(containsString("#loslegen\">Loslegen</a>")) }
+            }
+        }
+        mockMvc.page("/").andExpect {
+            content { string(containsString("id=\"loslegen\"")) }
+            content { string(containsString("Konto erstellen")) }
+        }
     }
 
     @Test
