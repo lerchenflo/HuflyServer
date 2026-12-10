@@ -9,6 +9,7 @@ import org.springframework.boot.webmvc.error.ErrorAttributes
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
+import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
@@ -96,6 +97,8 @@ class SecurityConfig(
                 // Public sales website from resources/static; /index.html only via the forward from "/", else 301 to "/"
                 .requestMatchers("/", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html", "/assets/**", "/favicon.svg").permitAll()
                 .requestMatchers("/robots.txt", "/sitemap.xml").permitAll()
+                // Three totals over all stables for the homepage band, nothing per stable or person
+                .requestMatchers(HttpMethod.GET, "/public/stats").permitAll()
                 .dispatcherTypeMatchers(DispatcherType.FORWARD).permitAll()
                 .requestMatchers("/error").permitAll()
                 .anyRequest().authenticated()
