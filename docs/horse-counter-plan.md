@@ -1,5 +1,5 @@
 # Horse counter on the website - Plan
-Status: in progress · Date: 2026-12-10
+Status: done · Date: 2026-12-10
 
 ## Goal
 The sales homepage shows how much Hufly is used: one sentence with live numbers (members, stables, horses) that count up from 0 when the page opens, like the counters on schneaggchat.lerchenflo.eu/stats.html.
@@ -54,7 +54,7 @@ The sales homepage shows how much Hufly is used: one sentence with live numbers 
 1. [x] Horse and stable totals (TDD): `HorseRepository`, `FakeHorseRepository`, new `website/PublicStatsService.kt` and its test. Check: `./gradlew test`. Risk: low. Rollback: revert the commit.
 2. [x] Member total plus the 5-minute cache (TDD): `UserRepository`, `FakeUserRepository`, `PublicStatsService` and its test (cache tested with a fake `Clock`). Check: tests. Risk: low.
 3. [x] Endpoint (TDD): new `PublicStatsController`, `SecurityConfig`, MockMvc test (200 without a login, JSON fields, POST refused), CLAUDE.md layout row. Check: tests, then the security check. Risk: a public route; rule A/B review.
-4. Website: `index.html`, new `assets/stats.js`, `site.css`. Check: headless Chrome at desktop and phone width, light and dark, with the API stubbed; reduced-motion path; failure path hides the band. Risk: layout on phones.
+4. [x] Website: `index.html`, new `assets/stats.js`, `site.css`. Check: headless Chrome at desktop and phone width, light and dark, with the API stubbed; reduced-motion path; failure path hides the band. Risk: layout on phones.
 
 ## Done criteria + verification
 - `./gradlew test` passes; the security check finds nothing new.

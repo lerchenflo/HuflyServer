@@ -202,6 +202,28 @@ p { margin: 0; text-wrap: pretty; }
   @keyframes slot-in { from { opacity: 0; transform: translateY(8px); } }
 }
 
+/* Usage numbers, filled by stats.js from /public/stats */
+.usage { padding: clamp(48px, 7vw, 88px) 0 clamp(40px, 6vw, 72px); }
+.usage h2 { font-size: clamp(32px, 4.4vw, 52px); max-width: 16ch; margin: 0 auto; text-align: center; }
+.usage-row {
+  position: relative; display: grid; grid-template-columns: repeat(3, 1fr);
+  margin: clamp(28px, 4vw, 48px) 0 0; padding: 0; list-style: none;
+  border-block: 1px solid var(--outline-variant);
+}
+.usage-row::before, .usage-row::after {
+  content: ""; position: absolute; left: 0; width: min(320px, 45%); height: 1px;
+  background: linear-gradient(90deg, var(--primary), transparent);
+}
+.usage-row::before { top: -1px; }
+.usage-row::after { bottom: -1px; }
+.usage-row li { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: clamp(24px, 3.5vw, 40px) 16px; text-align: center; }
+.usage-row strong { font: 400 clamp(44px, 6vw, 72px)/1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.usage-row span { max-width: 18ch; color: var(--on-surface-variant); }
+@media (prefers-reduced-motion: no-preference) {
+  .usage:not([hidden]) { animation: usage-in .5s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes usage-in { from { opacity: 0; transform: translateY(8px); } }
+}
+
 /* Feature rows */
 .features { padding: clamp(48px, 7vw, 96px) 0; background: var(--surface-low); }
 .section-title { font-size: clamp(32px, 4.4vw, 52px); max-width: 18ch; }
@@ -329,4 +351,7 @@ p { margin: 0; text-wrap: pretty; }
   .panel { padding: 18px 16px; }
   .record-row { flex-direction: column; gap: 2px; }
   .record-row span:last-child { text-align: left; }
+  .usage-row { grid-template-columns: 1fr; }
+  .usage-row li { padding: 20px 0; }
+  .usage-row li + li { border-top: 1px solid var(--outline-variant); }
 }
