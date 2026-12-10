@@ -14,4 +14,5 @@ interface UserRepository : Repository<User, ObjectId> {
     fun findByAccountIdAndDeletedFalse(accountId: ObjectId): List<User>
     fun findByAccountIdInAndDeletedFalse(accountIds: Collection<ObjectId>): List<User>
     fun findByStableIdAndDeletedFalse(stableId: ObjectId): List<User>
+    fun countByDeletedFalse(): Long
 }

@@ -54,6 +54,8 @@ class FakeUserRepository(val accounts: FakeAccountRepository = FakeAccountReposi
     override fun findByAccountIdInAndDeletedFalse(accountIds: Collection<ObjectId>): List<User> =
         users.filter { it.accountId in accountIds && !it.deleted }
 
+    override fun countByDeletedFalse(): Long = users.count { !it.deleted }.toLong()
+
     override fun findByStableIdAndDeletedFalse(stableId: ObjectId): List<User> =
         users.filter { it.stableId == stableId && !it.deleted }
 }
