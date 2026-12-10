@@ -21,6 +21,8 @@ class FakeHorseRepository : HorseRepository {
     override fun findByStableIdAndClientId(stableId: ObjectId, clientId: String): Horse? =
         horses.firstOrNull { it.stableId == stableId && it.clientId == clientId }
 
+    override fun countByDeletedFalse(): Long = horses.count { !it.deleted }.toLong()
+
     override fun findByStableIdAndDeletedFalse(stableId: ObjectId): List<Horse> =
         horses.filter { it.stableId == stableId && !it.deleted }
 
