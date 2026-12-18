@@ -47,6 +47,8 @@ class ConsoleLogTest {
         stableRepository.stables.clear()
         // Spring caches contexts, so the lookup may still point at another context's accounts
         LogNamesSetup(accountRepository)
+        // A failed lookup in another context pauses all lookups for a while
+        LogNames.clearCache()
         accountRepository.save(rita)
         userRepository.save(testUser(id = rita.id))
         stableRepository.save(testStable(adminUserId = ObjectId.get()))
