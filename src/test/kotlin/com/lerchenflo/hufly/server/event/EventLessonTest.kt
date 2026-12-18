@@ -68,7 +68,6 @@ class EventLessonTest {
         eventRepository, invitationRepository, occurrenceRepository, answerRepository, userRepository, horseRepository, tagRepository,
         accessService, versionCounterService, clock, publisher, lessons,
     )
-    private val timeouts = LessonOfferTimeouts(offerRepository, eventRepository, lessons, eventService, clock)
     private val occurrenceService = EventOccurrenceService(
         eventService, eventRepository, invitationRepository, occurrenceRepository, answerRepository, horseRepository,
         accessService, versionCounterService, clock, lessons,
@@ -331,110 +330,6 @@ class EventLessonTest {
         assertEquals(emptyList(), offers())
     }
 
-    // Answer time
-
-    @Test
-    fun `an offer left open for answerHours is declined and offered to the next one`() {
-        val event = lesson(invitees = listOf(anna, ben, clara, dora), answerHours = 12)
-        respond(event, anna, accepted = false)
-        published.clear()
-
-        clock.advance(hours(12) - 1)
-        timeouts.expireOffers()
-        assertEquals(InvitationStatus.PENDING, invitationOf(event, clara).status)
-
-        clock.advance(1)
-        timeouts.expireOffers()
-
-        val clarasInvitation = invitationOf(event, clara)
-        assertEquals(listOf(InvitationStatus.DECLINED, clock.millis(), clara.id), listOf(clarasInvitation.status, clarasInvitation.respondedAt, clarasInvitation.updatedBy))
-        assertEquals(listOf(offer(event, clara, dora)), offered())
-        assertEquals(listOf(dora.id to null), offers())
-    }
-
-    @Test
-    fun `an open offer on a series date is declined for that date`() {
-        val event = lesson(recurrence = weekly, invitees = listOf(anna, ben, clara, dora), answerHours = 12)
-        answerDate(event, anna, second, accepted = false)
-        published.clear()
-
-        clock.advance(hours(12))
-        timeouts.expireOffers()
-
-        val answer = answerRepository.findByInvitationIdAndOccurrenceStartAt(invitationOf(event, clara).id, second)!!
-        assertEquals(listOf(InvitationStatus.DECLINED, clock.millis(), clara.id), listOf(answer.status, answer.respondedAt, answer.updatedBy))
-        assertEquals(InvitationStatus.PENDING, invitationOf(event, clara).status)
-        assertEquals(listOf(offer(event, clara, dora, second)), offered())
-    }
-
-    @Test
-    fun `an answered offer is dropped`() {
-        val event = lesson(answerHours = 12)
-        respond(event, anna, accepted = false)
-        respond(event, clara, accepted = true)
-
-        clock.advance(hours(12))
-        timeouts.expireOffers()
-
-        assertEquals(InvitationStatus.ACCEPTED, invitationOf(event, clara).status)
-        assertEquals(emptyList(), offers())
-    }
-
-    @Test
-    fun `without answerHours an offer stays open until the start and then ends without an answer`() {
-        val event = lesson()
-        respond(event, anna, accepted = false)
-
-        clock.advance(start - 1 - clock.millis())
-        timeouts.expireOffers()
-        assertEquals(listOf(clara.id to null), offers())
-
-        clock.advance(1)
-        timeouts.expireOffers()
-        assertEquals(emptyList(), offers())
-        assertEquals(InvitationStatus.PENDING, invitationOf(event, clara).status)
-    }
-
-    @Test
-    fun `with answerHours the start ends an open offer as declined`() {
-        val event = lesson(answerHours = 336)
-        respond(event, anna, accepted = false)
-
-        clock.advance(start - clock.millis())
-        timeouts.expireOffers()
-
-        assertEquals(InvitationStatus.DECLINED, invitationOf(event, clara).status)
-        assertEquals(emptyList(), offers())
-    }
-
-    @Test
-    fun `an offer ends without an answer when its invitation or event is gone`() {
-        val removed = lesson(answerHours = 1)
-        respond(removed, anna, accepted = false)
-        eventService.removeInvitation(teacher, invitationOf(removed, clara).id)
-        val deleted = lesson(answerHours = 1)
-        respond(deleted, anna, accepted = false)
-        eventService.deleteEvent(teacher, deleted.id)
-
-        clock.advance(hours(1))
-        timeouts.expireOffers()
-
-        assertEquals(emptyList(), offers())
-    }
-
-    @Test
-    fun `an offer ends without an answer when its user falls back to waiting`() {
-        val event = lesson(answerHours = 1)
-        respond(event, anna, accepted = false)
-        update(event, fields(maxParticipants = 1, answerHours = 1))
-
-        clock.advance(hours(1))
-        timeouts.expireOffers()
-
-        assertEquals(emptyList(), offers())
-        assertEquals(InvitationStatus.PENDING, invitationOf(event, clara).status)
-    }
-
     // At the same moment
 
     /**
@@ -485,30 +380,6 @@ class EventLessonTest {
         assertEquals(InvitationStatus.ACCEPTED, (won.getOrThrow() as EventOccurrenceAnswer).status)
         assertRefused("Lesson: no free place") { lost.getOrThrow() }
         assertEquals(InvitationStatus.DECLINED, answerRepository.findByInvitationIdAndOccurrenceStartAt(invitationOf(event, ben).id, second)!!.status)
-    }
-
-    @Test
-    fun `an offer accepted while it times out stays accepted`() {
-        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben), answerHours = 12)
-        respond(event, anna, accepted = false)
-        val offered = invitationOf(event, ben)
-        respond(event, ben, accepted = true)
-
-        eventService.declineUnanswered(event, offered, null)
-
-        assertEquals(InvitationStatus.ACCEPTED, invitationOf(event, ben).status)
-    }
-
-    @Test
-    fun `an offer whose user fell back to waiting while it times out is not declined`() {
-        val event = lesson(answerHours = 12)
-        respond(event, anna, accepted = false)
-        val offered = invitationOf(event, clara)
-        update(event, fields(maxParticipants = 1, answerHours = 12))
-
-        eventService.declineUnanswered(event, offered, null)
-
-        assertEquals(InvitationStatus.PENDING, invitationOf(event, clara).status)
     }
 
     // Members who leave

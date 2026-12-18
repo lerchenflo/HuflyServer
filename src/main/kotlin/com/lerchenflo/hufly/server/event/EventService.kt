@@ -254,24 +254,6 @@ class EventService(
         return saved
     }
 
-    /**
-     * Ends an offer from the waiting list nobody answered in time: [invitation] declines the date [key] (null: a single
-     * event) as if its user had, and the place goes to the next one waiting. Nothing happens once it is answered.
-     */
-    internal fun declineUnanswered(event: Event, invitation: EventInvitation, key: Long?) {
-        lessons.movingUp(invitation.userId, event, listOf(key)) {
-            val current = eventRepository.findById(event.id)?.takeUnless { it.deleted } ?: return@movingUp
-            val seat = lessons.placement(current).seatsOn(key)?.firstOrNull { it.invitation.id == invitation.id }
-            if (seat == null || seat.status != InvitationStatus.PENDING || seat.isWaiting) return@movingUp
-            if (key != null && invitation.occurrenceStartAt == null) {
-                upsertAnswer(seat.invitation, key, InvitationStatus.DECLINED, invitation.userId)
-            } else {
-                val now = clock.millis()
-                saveInvitation(seat.invitation.copy(status = InvitationStatus.DECLINED, respondedAt = now, updatedAt = now, updatedBy = invitation.userId))
-            }
-        }
-    }
-
     /** The answer of a series invitation for the date [key]; an upsert, so retries and races keep one row. */
     internal fun upsertAnswer(invitation: EventInvitation, key: Long, status: InvitationStatus, by: ObjectId): EventOccurrenceAnswer = retryOnDuplicate {
         val existing = answerRepository.findByInvitationIdAndOccurrenceStartAt(invitation.id, key)
