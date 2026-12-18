@@ -31,7 +31,7 @@ class StableDeletionServiceTest {
     private val pictures = FakePictureStore()
     private val sentReminders = com.lerchenflo.hufly.server.repository.FakeSentReminderRepository()
     private val sentEventReminders = com.lerchenflo.hufly.server.repository.FakeSentEventReminderRepository()
-    private val lessonOffers = com.lerchenflo.hufly.server.repository.FakeLessonOfferRepository()
+    private val lessonDates = com.lerchenflo.hufly.server.repository.FakeLessonDateRepository()
     private val lessonLocks = com.lerchenflo.hufly.server.repository.FakeLessonLockRepository()
     private val clock = com.lerchenflo.hufly.server.core.security.MutableClock(1_000L)
 
@@ -39,7 +39,7 @@ class StableDeletionServiceTest {
         stables, users, joinRequests, digestItems, horses, tags, FakeFoodPlanRepository(), FakeHorseLogRepository(),
         FakePaddockRepository(), FakeHorseGroupRepository(), FakeHorseConflictRepository(), FakePaddockAssignmentRepository(),
         FakeEventRepository(), FakeEventInvitationRepository(), FakeEventOccurrenceRepository(), FakeEventOccurrenceAnswerRepository(),
-        FakeTaskRepository(), FakeTaskOccurrenceRepository(), FakeNoteRepository(), FakeAbsenceRepository(), sentReminders, sentEventReminders, lessonOffers, lessonLocks, pictures, users.accounts, clock,
+        FakeTaskRepository(), FakeTaskOccurrenceRepository(), FakeNoteRepository(), FakeAbsenceRepository(), sentReminders, sentEventReminders, lessonDates, lessonLocks, pictures, users.accounts, clock,
     )
 
     private val stableId = ObjectId.get()
@@ -66,11 +66,7 @@ class StableDeletionServiceTest {
         listOf(stableId, otherStableId).forEach {
             sentReminders.insert(com.lerchenflo.hufly.server.notification.model.SentReminder(stableId = it, taskId = ObjectId.get(), dueAt = 0L, userId = ObjectId.get()))
             sentEventReminders.insert(com.lerchenflo.hufly.server.notification.model.SentEventReminder(stableId = it, eventId = ObjectId.get(), startAt = 0L, userId = ObjectId.get(), minutes = 120))
-            lessonOffers.save(
-                com.lerchenflo.hufly.server.event.model.LessonOffer(
-                    stableId = it, eventId = ObjectId.get(), invitationId = ObjectId.get(), userId = ObjectId.get(), occurrenceStartAt = null, offeredAt = 0L,
-                )
-            )
+            lessonDates.save(com.lerchenflo.hufly.server.event.model.LessonDate(stableId = it, eventId = ObjectId.get(), occurrenceStartAt = null, startAt = 0L))
             lessonLocks.insert(com.lerchenflo.hufly.server.event.model.LessonLock(ObjectId.get(), it, ObjectId.get(), until = 0L))
         }
     }
@@ -96,7 +92,7 @@ class StableDeletionServiceTest {
         assertEquals(setOf(PictureKind.USER to otherUser.id, PictureKind.HORSE to otherHorse.id), pictures.pictures.keys)
         assertEquals(listOf(otherStableId), sentReminders.reminders.map { it.stableId })
         assertEquals(listOf(otherStableId), sentEventReminders.reminders.map { it.stableId })
-        assertEquals(listOf(otherStableId), lessonOffers.offers.map { it.stableId })
+        assertEquals(listOf(otherStableId), lessonDates.dates.map { it.stableId })
         assertEquals(listOf(otherStableId), lessonLocks.locks.values.map { it.stableId })
     }
 

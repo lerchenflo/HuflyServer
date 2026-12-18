@@ -44,4 +44,13 @@ class MongoEventMigrationTest {
         assertEquals(emptyList(), reminders.listIndexes().map { it.getString("name") }.filter { it == "event_start_user" }.toList())
         assertEquals(listOf(200L), reminders.find().map { it.getLong("startAt") }.toList())
     }
+
+    @Test
+    fun `drops the offers from before the answer deadline`() {
+        mongoTemplate.getCollection("lessonOffers").insertOne(Document("offeredAt", 1L))
+
+        repeat(2) { migration.migrate() }
+
+        assertEquals(false, "lessonOffers" in mongoTemplate.collectionNames)
+    }
 }

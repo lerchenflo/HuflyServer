@@ -83,9 +83,6 @@ class FakeRepositoryConfig {
     fun fakeSentEventReminderRepository() = FakeSentEventReminderRepository()
 
     @Bean @Primary
-    fun fakeLessonOfferRepository() = FakeLessonOfferRepository()
-
-    @Bean @Primary
     fun fakeLessonDateRepository() = FakeLessonDateRepository()
 
     @Bean @Primary

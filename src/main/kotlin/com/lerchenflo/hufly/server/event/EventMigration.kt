@@ -21,7 +21,10 @@ class EventMigration(
     }
 
     fun migrate() {
-        val reminders = databaseFactory.mongoDatabase.getCollection("sentEventReminders")
+        val database = databaseFactory.mongoDatabase
+        // Places offered with an answer time of their own; the answer deadline replaced them.
+        database.getCollection("lessonOffers").drop()
+        val reminders = database.getCollection("sentEventReminders")
         // "event_start_user" allowed a single reminder per start; its records do not say which time they were for.
         if (reminders.listIndexes().any { it.getString("name") == "event_start_user" }) {
             reminders.dropIndex("event_start_user")
