@@ -15,7 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** A database from before accounts starts up: the migration runs before Spring builds the unique membership index. */
-@SpringBootTest(properties = ["spring.data.mongodb.auto-index-creation=true", "migration.accounts.enabled=true"])
+@SpringBootTest(properties = ["spring.data.mongodb.auto-index-creation=true", "migration.accounts.enabled=true", "migration.events.enabled=true"])
 @Testcontainers(disabledWithoutDocker = true)
 class MongoLegacyStartupTest {
 
@@ -45,6 +45,10 @@ class MongoLegacyStartupTest {
                     com.mongodb.client.model.IndexOptions().name("one_membership_per_account").unique(true)
                         .partialFilterExpression(Document("deleted", false).append("accountId", Document("\$exists", true))),
                 )
+                client.getDatabase("hufly-test").getCollection("sentEventReminders").createIndex(
+                    Document("eventId", 1).append("startAt", 1).append("userId", 1),
+                    com.mongodb.client.model.IndexOptions().name("event_start_user").unique(true),
+                )
             }
         }
     }
@@ -59,5 +63,11 @@ class MongoLegacyStartupTest {
         assertEquals(true, index.getBoolean("unique"))
         assertEquals(Document("accountId", 1).append("stableId", 1), index.get("key", Document::class.java))
         assertEquals(null, indexes.firstOrNull { it.getString("name") == "one_membership_per_account" })
+    }
+
+    @Test
+    fun `the index allowing one reminder per start is gone after the startup`() {
+        val names = mongoTemplate.getCollection("sentEventReminders").listIndexes().map { it.getString("name") }.toList()
+        assertEquals(false, "event_start_user" in names, "$names")
     }
 }
