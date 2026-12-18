@@ -564,12 +564,13 @@ ol.qs li.done input[type=text] { text-decoration: line-through; color: var(--mut
     "leaveLockHours: Int?",
     "answerHours: Int?",
     "participantOrder: List\u003cObjectId>",
-    "participantsVisible: Boolean"
+    "participantsVisible: Boolean",
+    "reminderMinutes: List\u003cInt>"
    ],
    "id": "event",
    "kind": "class",
    "name": "Event",
-   "note": "Mainly riding lessons, shown in the calendar. Creating and inviting needs EVENT_EDIT, seeing needs EVENT_VIEW. Horses are only attached; no rider-horse pairing. With recurrence it is a series (EVT-10): startAt/endAt are the first date, each date lasts endAt - startAt, dates are keyed by their original start (occurrenceStartAt). Version sync: every write, soft delete included, stamps the next per-collection version; clients sync with `since`. Split series (\"Diesen und alle folgenden\"): splitFromEventId/splitFromOccurrenceStartAt name the old series and the first date taken over; invitations to the new series copy the user's old answers from that date on, without a fresh push for users of the old series. Lessons (client schema 37, supersede EVT-7): maxParticipants set gives every date that many places. Per date, invitees are sorted by participantOrder (missing ones last, by invitedAt), the organiser takes no place, ACCEPTED keep theirs, PENDING ones fill the free places in order, the other PENDING ones wait. The placement is computed, never stored. Waiting people and decliners without a free place cannot accept (409), accepted ones cannot leave from leaveLockHours before the date's start (409). eventTypeId names the Terminart the fields were copied from. Invitees never learn about the waiting list: waiting ones get no invitation push, moving up pushes a normal invitation. participantsVisible (default true) tells the client whether invitees see who else accepted; sync is not filtered by it.",
+   "note": "Mainly riding lessons, shown in the calendar. Creating and inviting needs EVENT_EDIT, seeing needs EVENT_VIEW. Horses are only attached; no rider-horse pairing. With recurrence it is a series (EVT-10): startAt/endAt are the first date, each date lasts endAt - startAt, dates are keyed by their original start (occurrenceStartAt). Version sync: every write, soft delete included, stamps the next per-collection version; clients sync with `since`. Split series (\"Diesen und alle folgenden\"): splitFromEventId/splitFromOccurrenceStartAt name the old series and the first date taken over; invitations to the new series copy the user's old answers from that date on, without a fresh push for users of the old series. Lessons (client schema 37, supersede EVT-7): maxParticipants set gives every date that many places. Per date, invitees are sorted by participantOrder (missing ones last, by invitedAt), the organiser takes no place, ACCEPTED keep theirs, PENDING ones fill the free places in order, the other PENDING ones wait. The placement is computed, never stored. The answer deadline of a date is leaveLockHours (null or 0: 24) before its start: before it waiting people and decliners without a free place cannot accept (409); from it on accepted ones cannot leave and decliners not come back (409), and while a place is free one more waiting person is asked at once and every 3 hours until the start. answerHours has no effect any more. reminderMinutes (0 to 5 values, default 120) remind whoever accepted. eventTypeId names the Terminart the fields were copied from. Invitees never learn about the waiting list: waiting ones get no invitation push, moving up pushes a normal invitation. participantsVisible (default true) tells the client whether invitees see who else accepted; sync is not filtered by it.",
    "pkg": "event",
    "x": 395,
    "y": 520
@@ -866,15 +867,17 @@ ol.qs li.done input[type=text] { text-decoration: line-through; color: var(--mut
     "id: ObjectId",
     "stableId: ObjectId",
     "eventId: ObjectId",
-    "invitationId: ObjectId",
-    "userId: ObjectId",
     "occurrenceStartAt: Long? (epoch ms)",
-    "offeredAt: Long (epoch ms)"
+    "startAt: Long (epoch ms)",
+    "movedUpAt: Map\u003cString, Long>",
+    "warned: Set\u003cObjectId>",
+    "asked: Set\u003cObjectId>?",
+    "toldAccepted: Int?"
    ],
    "id": "lessonoffer",
    "kind": "class",
-   "name": "LessonOffer",
-   "note": "Server-internal, never synced. A place offered to someone who moved up from a lesson's waiting list on one date (occurrenceStartAt null = single event), with an event_invitation push. Unique per invitation and date. Unanswered answerHours after offeredAt (or at the date's start) the job declines it for them and the next one waiting is offered the place; without answerHours it ends at the start.",
+   "name": "LessonDate",
+   "note": "Server-internal, never synced. What the server pushed about one date of a lesson (occurrenceStartAt null = single event), unique per event and date, people by invitation id: when someone moved up, who was warned that answers end, who was asked by or after the deadline (null until it was handled), and the number of taken places the organiser was last told. Belongs to the effective startAt, a moved date begins anew; dropped a day after the start.",
    "pkg": "event",
    "x": 700,
    "y": 820

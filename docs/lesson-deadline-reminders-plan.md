@@ -1,5 +1,5 @@
 # Lesson answer deadline and event reminders (server) - Plan
-Status: in progress · Date: 2026-12-18
+Status: done · Date: 2026-12-18
 
 Server side of `../hufly/docs/event-reminders-plan.md` (product decisions 1-19 live there). Contract handed over by the client session on 2026-12-18.
 
@@ -87,13 +87,13 @@ Each: failing test first, max 5 files, full `./gradlew test`, review, commit.
 5. [x] End of the automatic decline - `LessonOfferTimeouts.kt` (deleted), `EventService.kt`, `EventLessonTest.kt`.
 6. [x] Placement by time + 409 rules - `LessonPlacement.kt`, `LessonService.kt`, `LessonPlacementTest.kt` (shared cases), `EventLessonTest.kt` - risk: differs from the client.
 7. [x] `lessonDates` row - `LessonDate.kt`, repository, fake, `FakeRepositoryConfig.kt`, Mongo test.
-8. [ ] `LessonService` uses it - `LessonService.kt` + 4 tests that build it.
-9. [ ] Stable deletion + dropping `lessonOffers` - `StableDeletionService.kt`, `EventMigration.kt`, 2 tests.
-10. [ ] Remove `LessonOffer` - 4 files deleted, `FakeRepositoryConfig.kt`.
+8. [x] `LessonService` uses it - `LessonService.kt` + 4 tests that build it.
+9. [x] Stable deletion + dropping `lessonOffers` - `StableDeletionService.kt`, `EventMigration.kt`, 2 tests.
+10. [x] Remove `LessonOffer` - 4 files deleted, `FakeRepositoryConfig.kt`.
 11. [x] Push texts: opening, warning, count, "zusagen bis" - `NotificationEvent.kt`, `NotificationService.kt`, `NotificationServiceTest.kt`.
-12. [ ] Openings and results on changes - `LessonService.kt`, `EventService.kt`, `EventOccurrenceService.kt`, `EventLessonTest.kt`.
-13. [ ] Job: warning, rounds, count at the deadline - `LessonDeadlines.kt`, `LessonDeadlinesTest.kt`, `LessonService.kt`.
-14. [ ] Docs - `CLAUDE.md`, `docs/domain-model.html`, `TODO.md`, this status; contract reply to the client session.
+12. [x] Openings and results on changes - `LessonService.kt`, `EventService.kt`, `EventOccurrenceService.kt`, `EventLessonTest.kt`.
+13. [x] Job: warning, rounds, count at the deadline - `LessonDeadlines.kt`, `LessonDeadlinesTest.kt`, `LessonService.kt`.
+14. [x] Docs - `CLAUDE.md`, `docs/domain-model.html`, `TODO.md`, this status; contract reply to the client session.
 
 Deploy only after step 13: in between, lessons have the new rule without its pushes. Rollback per step: revert its commit.
 
