@@ -65,7 +65,7 @@ class StableDeletionServiceTest {
         tags.save(testTag(stableId = otherStableId))
         listOf(stableId, otherStableId).forEach {
             sentReminders.insert(com.lerchenflo.hufly.server.notification.model.SentReminder(stableId = it, taskId = ObjectId.get(), dueAt = 0L, userId = ObjectId.get()))
-            sentEventReminders.insert(com.lerchenflo.hufly.server.notification.model.SentEventReminder(stableId = it, eventId = ObjectId.get(), startAt = 0L, userId = ObjectId.get()))
+            sentEventReminders.insert(com.lerchenflo.hufly.server.notification.model.SentEventReminder(stableId = it, eventId = ObjectId.get(), startAt = 0L, userId = ObjectId.get(), minutes = 120))
             lessonOffers.save(
                 com.lerchenflo.hufly.server.event.model.LessonOffer(
                     stableId = it, eventId = ObjectId.get(), invitationId = ObjectId.get(), userId = ObjectId.get(), occurrenceStartAt = null, offeredAt = 0L,

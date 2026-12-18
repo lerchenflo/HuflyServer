@@ -89,7 +89,7 @@ class EventReminderService(
         val remindAt = preferences.eventReminderAt(start.startAt) ?: return
         if (now < remindAt || reminders.isAbsent(user, start.startAt, preferences.zone)) return
         try {
-            sentReminders.insert(SentEventReminder(stableId = start.event.stableId, eventId = start.event.id, startAt = start.startAt, userId = user.id))
+            sentReminders.insert(SentEventReminder(stableId = start.event.stableId, eventId = start.event.id, occurrenceAt = start.occurrenceAt, startAt = start.startAt, userId = user.id, minutes = preferences.eventReminderMinutes))
         } catch (e: DuplicateKeyException) {
             return
         }

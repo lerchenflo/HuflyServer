@@ -10,9 +10,11 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.query.Query
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.mongodb.MongoDBContainer
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,14 +34,29 @@ class MongoSentEventReminderRepositoryTest {
     @Autowired lateinit var repository: SentEventReminderRepository
     @Autowired lateinit var mongoTemplate: MongoTemplate
 
+    private val eventId = ObjectId.get()
+    private val userId = ObjectId.get()
+
+    private fun reminder(startAt: Long = 100L, minutes: Int = 120, occurrenceAt: Long? = null, stableId: ObjectId = STABLE_ID) =
+        SentEventReminder(stableId = stableId, eventId = eventId, occurrenceAt = occurrenceAt, startAt = startAt, userId = userId, minutes = minutes)
+
+    @BeforeTest
+    fun setUp() {
+        mongoTemplate.remove(Query(), SentEventReminder::class.java)
+    }
+
     @Test
-    fun `one reminder per event, start and user, old ones and a stable's ones can be deleted`() {
-        val eventId = ObjectId.get()
-        val userId = ObjectId.get()
-        repository.insert(SentEventReminder(stableId = STABLE_ID, eventId = eventId, startAt = 100L, userId = userId))
-        assertFailsWith<DuplicateKeyException> { repository.insert(SentEventReminder(stableId = STABLE_ID, eventId = eventId, startAt = 100L, userId = userId)) }
-        repository.insert(SentEventReminder(stableId = STABLE_ID, eventId = eventId, startAt = 200L, userId = userId))
-        repository.insert(SentEventReminder(stableId = OTHER_STABLE_ID, eventId = ObjectId.get(), startAt = 300L, userId = userId))
+    fun `one reminder per date, start, user and reminder time`() {
+        repository.insert(reminder())
+
+        assertFailsWith<DuplicateKeyException> { repository.insert(reminder()) }
+        listOf(reminder(minutes = 30), reminder(startAt = 200L), reminder(occurrenceAt = 50L)).forEach { repository.insert(it) }
+        assertFailsWith<DuplicateKeyException> { repository.insert(reminder(occurrenceAt = 50L)) }
+    }
+
+    @Test
+    fun `old reminders and those of a stable can be deleted`() {
+        listOf(reminder(), reminder(startAt = 200L), reminder(startAt = 300L, stableId = OTHER_STABLE_ID)).forEach { repository.insert(it) }
 
         assertEquals(listOf(300L), repository.findByStartAtGreaterThan(200L).map { it.startAt })
         assertEquals(1L, repository.deleteByStartAtBefore(200L))

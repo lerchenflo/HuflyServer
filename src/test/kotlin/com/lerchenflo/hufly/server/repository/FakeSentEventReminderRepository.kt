@@ -8,8 +8,8 @@ class FakeSentEventReminderRepository : SentEventReminderRepository {
     val reminders = mutableListOf<SentEventReminder>()
 
     override fun insert(reminder: SentEventReminder): SentEventReminder {
-        if (reminders.any { it.eventId == reminder.eventId && it.startAt == reminder.startAt && it.userId == reminder.userId }) {
-            throw DuplicateKeyException("event_start_user")
+        if (reminders.any { it.copy(id = reminder.id, stableId = reminder.stableId) == reminder }) {
+            throw DuplicateKeyException("event_date_start_user_minutes")
         }
         reminders += reminder
         return reminder

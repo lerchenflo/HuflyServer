@@ -87,6 +87,16 @@ class MongoEventRepositoryTest {
     }
 
     @Test
+    fun `an event stored before reminder times reminds two hours before, turned off stays off`() {
+        val off = eventRepository.save(event(1, OTHER_STABLE_ID).copy(reminderMinutes = emptyList()))
+        val older = eventRepository.save(event(2, OTHER_STABLE_ID).copy(reminderMinutes = listOf(30)))
+        mongoTemplate.updateFirst(Query(Criteria.where("_id").`is`(older.id)), Update().unset("reminderMinutes"), Event::class.java)
+
+        assertEquals(emptyList(), eventRepository.findById(off.id)?.reminderMinutes)
+        assertEquals(listOf(120), eventRepository.findById(older.id)?.reminderMinutes)
+    }
+
+    @Test
     fun `invitation version page and user lookup`() {
         val anna = ObjectId.get()
         listOf(5L, 1L, 3L, 2L, 4L).forEach { invitationRepository.save(invitation(it, anna)) }
