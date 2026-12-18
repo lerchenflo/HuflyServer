@@ -23,8 +23,9 @@ class EventParticipation(
     private val answers = answers.groupBy { it.invitationId }
     private val duration = event.endAt - event.startAt
 
-    /** Users who accepted the date keyed [key]; for a single event its start. */
-    fun acceptedOn(key: Long): List<ObjectId> = invitations.filter { accepts(it, key) }.map { it.userId }.distinct()
+    /** Users who accepted the date keyed [key] (for a single event its start) and since when. */
+    fun acceptedOn(key: Long): Map<ObjectId, Long> = invitations.filter { accepts(it, key) }
+        .associate { it.userId to (answerFor(it, key)?.respondedAt ?: it.respondedAt ?: it.invitedAt) }
 
     /** Users who accepted a date that is not over at [now]. */
     fun acceptedUpcoming(now: Long): List<ObjectId> =
@@ -48,9 +49,10 @@ class EventParticipation(
         if (change?.cancelled == true) return false
         if (invitation.occurrenceStartAt != null) return invitation.occurrenceStartAt == key && invitation.status == InvitationStatus.ACCEPTED
         if (change?.removedUserIds?.contains(invitation.userId) == true) return false
-        val answer = answers[invitation.id]?.firstOrNull { it.occurrenceStartAt == key }
-        return (answer?.status ?: invitation.status) == InvitationStatus.ACCEPTED
+        return (answerFor(invitation, key)?.status ?: invitation.status) == InvitationStatus.ACCEPTED
     }
+
+    private fun answerFor(invitation: EventInvitation, key: Long) = answers[invitation.id]?.firstOrNull { it.occurrenceStartAt == key }
 
     private fun isOver(key: Long, now: Long) = (changes[key]?.endAt ?: (key + duration)) <= now
 }

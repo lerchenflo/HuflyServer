@@ -2,9 +2,12 @@ package com.lerchenflo.hufly.server.notification
 
 import com.lerchenflo.hufly.server.absence.model.Absence
 import com.lerchenflo.hufly.server.authentication.model.RefreshToken
+import com.lerchenflo.hufly.server.core.ServerMark
+import com.lerchenflo.hufly.server.core.ServerMarks
 import com.lerchenflo.hufly.server.core.recurrence.Recurrence
 import com.lerchenflo.hufly.server.core.recurrence.RecurrenceFrequency
 import com.lerchenflo.hufly.server.core.security.MutableClock
+import com.lerchenflo.hufly.server.event.UpcomingEvents
 import com.lerchenflo.hufly.server.event.model.Event
 import com.lerchenflo.hufly.server.event.model.EventInvitation
 import com.lerchenflo.hufly.server.event.model.EventOccurrence
@@ -19,6 +22,7 @@ import com.lerchenflo.hufly.server.repository.FakeEventOccurrenceRepository
 import com.lerchenflo.hufly.server.repository.FakeEventRepository
 import com.lerchenflo.hufly.server.repository.FakeRefreshTokenRepository
 import com.lerchenflo.hufly.server.repository.FakeSentEventReminderRepository
+import com.lerchenflo.hufly.server.repository.FakeServerMarkRepository
 import com.lerchenflo.hufly.server.repository.FakeStableRepository
 import com.lerchenflo.hufly.server.repository.FakeUserRepository
 import com.lerchenflo.hufly.server.repository.FakeUserSettingsRepository
@@ -40,7 +44,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Event reminders (decided 2026-10-14): `eventReminderMinutes` before the start, to who accepted, once per user and start. */
+/** Event reminders at the event's own times (decided 2026-12-18), to who accepted, once per user, start and time. */
 class EventReminderServiceTest {
 
     // Friday 9 October 2026, 16:00 in Vienna (CEST).
@@ -57,9 +61,11 @@ class EventReminderServiceTest {
     private val stableRepository = FakeStableRepository()
     private val android = FakePushSender(PushPlatform.ANDROID)
     private val pushService = PushService(sessions, listOf(android), Executor { it.run() }, clock)
+    private val marks = FakeServerMarkRepository()
     private val service = EventReminderService(
-        eventRepository, invitationRepository, occurrenceRepository, answerRepository, sentReminders,
-        Reminders(userRepository, settingsRepository, absenceRepository, pushService, PushTitles(userRepository, stableRepository)), clock,
+        UpcomingEvents(eventRepository, invitationRepository, occurrenceRepository, answerRepository), sentReminders,
+        Reminders(userRepository, settingsRepository, absenceRepository, pushService, PushTitles(userRepository, stableRepository)),
+        ServerMarks(marks, clock), clock,
     )
 
     private val anna = testUser(email = "anna@hufly.test")
@@ -72,9 +78,12 @@ class EventReminderServiceTest {
     // 17:00 in Vienna, one hour from now.
     private val inAnHour = millis("2026-10-09T15:00:00Z")
     private val daily = Recurrence(RecurrenceFrequency.DAILY, 1, emptyList(), null, null, "Europe/Vienna")
+    /** When everything below was saved, answered and went live, unless a test says otherwise. */
+    private val longAgo = clock.millis() - days(30)
 
     @BeforeTest
     fun setUp() {
+        marks.insert(ServerMark(ServerMarks.EVENT_TIMES, longAgo))
         listOf(anna, ben, clara, dora, gone, foreigner).forEach {
             userRepository.save(it)
             val session = sessions.save(
@@ -89,26 +98,30 @@ class EventReminderServiceTest {
     private fun settings(user: User, vararg values: Pair<String, String>) =
         settingsRepository.save(UserSettings(user.accountId, mapOf(*values), clock.millis()))
 
-    private fun event(startAt: Long = inAnHour, recurrence: Recurrence? = null) = eventRepository.save(
+    private fun event(startAt: Long = inAnHour, recurrence: Recurrence? = null, reminderMinutes: List<Int> = listOf(60)) = eventRepository.save(
         Event(stableId = STABLE_ID, creatorUserId = anna.id, title = "Springstunde", description = "", startAt = startAt,
-            endAt = startAt + hours(1), horseIds = emptyList(), recurrence = recurrence, createdAt = clock.millis(),
-            updatedAt = clock.millis(), updatedBy = anna.id)
+            endAt = startAt + hours(1), horseIds = emptyList(), recurrence = recurrence, createdAt = longAgo,
+            updatedAt = longAgo, updatedBy = anna.id, reminderMinutes = reminderMinutes)
     )
 
-    private fun invite(event: Event, user: User, status: InvitationStatus = InvitationStatus.ACCEPTED, occurrenceStartAt: Long? = null) =
+    private fun invite(
+        event: Event, user: User, status: InvitationStatus = InvitationStatus.ACCEPTED, occurrenceStartAt: Long? = null, respondedAt: Long = longAgo,
+    ) =
         invitationRepository.save(
-            EventInvitation(stableId = STABLE_ID, eventId = event.id, userId = user.id, status = status, invitedAt = clock.millis(),
-                respondedAt = null, occurrenceStartAt = occurrenceStartAt, updatedAt = clock.millis(), updatedBy = anna.id)
+            EventInvitation(stableId = STABLE_ID, eventId = event.id, userId = user.id, status = status, invitedAt = longAgo,
+                respondedAt = respondedAt, occurrenceStartAt = occurrenceStartAt, updatedAt = clock.millis(), updatedBy = anna.id)
         )
 
-    private fun answer(invitation: EventInvitation, key: Long, status: InvitationStatus = InvitationStatus.ACCEPTED) = answerRepository.save(
+    private fun answer(
+        invitation: EventInvitation, key: Long, status: InvitationStatus = InvitationStatus.ACCEPTED, respondedAt: Long = longAgo,
+    ) = answerRepository.save(
         EventOccurrenceAnswer(stableId = STABLE_ID, eventId = invitation.eventId, invitationId = invitation.id, userId = invitation.userId,
-            occurrenceStartAt = key, status = status, respondedAt = clock.millis(), updatedAt = clock.millis(), updatedBy = invitation.userId)
+            occurrenceStartAt = key, status = status, respondedAt = respondedAt, updatedAt = clock.millis(), updatedBy = invitation.userId)
     )
 
     private fun occurrence(event: Event, key: Long, change: (EventOccurrence) -> EventOccurrence) = occurrenceRepository.save(
         change(EventOccurrence(stableId = STABLE_ID, eventId = event.id, occurrenceStartAt = key, cancelled = false, title = null,
-            description = null, startAt = null, endAt = null, horseIds = null, updatedAt = clock.millis(), updatedBy = anna.id))
+            description = null, startAt = null, endAt = null, horseIds = null, updatedAt = longAgo, updatedBy = anna.id))
     )
 
     private fun reminder(event: Event, title: String = event.title, occurrenceAt: Long? = null) = PushMessage(
@@ -137,19 +150,105 @@ class EventReminderServiceTest {
         assertTrue(sentTo(clara).isEmpty() && sentTo(dora).isEmpty() && sentTo(anna).isEmpty())
     }
 
+    private fun sendAt(at: Long) {
+        clock.advance(at - clock.millis())
+        service.sendDue()
+    }
+
     @Test
-    fun `each user's eventReminderMinutes sets the lead time, 0 turns them off, the task setting does not count`() {
+    fun `every reminder time of the event reminds once`() {
+        val start = inAnHour + days(2)
+        invite(event(startAt = start, reminderMinutes = listOf(30, 1440)), ben)
+
+        val sentBy = listOf(start - days(1) - 1, start - days(1), start - minutes(30) - 1, start - minutes(30), start - 1).map {
+            sendAt(it)
+            sentTo(ben).size
+        }
+
+        assertEquals(listOf(0, 1, 1, 2, 2), sentBy)
+    }
+
+    @Test
+    fun `a reminder comes up to 14 days before`() {
+        invite(event(startAt = clock.millis() + days(14), reminderMinutes = listOf(20160)), ben)
+
+        service.sendDue()
+
+        assertEquals(1, sentTo(ben).size)
+    }
+
+    @Test
+    fun `an event without reminder times reminds nobody`() {
+        invite(event(reminderMinutes = emptyList()), ben)
+
+        service.sendDue()
+
+        assertTrue(android.sent.isEmpty())
+    }
+
+    @Test
+    fun `after a downtime only the shortest due time reminds`() {
+        invite(event(reminderMinutes = listOf(1440, 60, 120, 30)), ben)
+
+        service.sendDue()
+        assertEquals(1, sentTo(ben).size)
+        assertEquals(listOf(60), sentReminders.reminders.map { it.minutes })
+
+        sendAt(inAnHour - minutes(30))
+        assertEquals(2, sentTo(ben).size)
+    }
+
+    @Test
+    fun `reminder times over when someone accepted are skipped, later ones still come`() {
+        val single = event(reminderMinutes = listOf(60, 30))
+        invite(single, ben, respondedAt = inAnHour - minutes(60))
+        val series = event(startAt = inAnHour - days(1), recurrence = daily, reminderMinutes = listOf(60, 30))
+        answer(invite(series, clara, InvitationStatus.PENDING), inAnHour, respondedAt = inAnHour - minutes(50))
+
+        sendAt(inAnHour - minutes(45))
+        assertTrue(android.sent.isEmpty())
+
+        sendAt(inAnHour - minutes(30))
+        assertEquals(listOf(1, 1), listOf(ben, clara).map { sentTo(it).size })
+    }
+
+    @Test
+    fun `reminder times over when the event or its date was last saved are skipped`() {
+        invite(eventRepository.save(event().copy(updatedAt = inAnHour - minutes(60))), ben)
+        val series = event(startAt = inAnHour - days(1), recurrence = daily)
+        invite(series, clara)
+        occurrence(series, inAnHour) { it.copy(title = "Springstunde neu", updatedAt = inAnHour - minutes(60)) }
+        val earlier = eventRepository.save(event().copy(updatedAt = inAnHour - minutes(61)))
+        invite(earlier, dora)
+
+        service.sendDue()
+
+        assertEquals(listOf(0, 0, 1), listOf(ben, clara, dora).map { sentTo(it).size })
+    }
+
+    @Test
+    fun `reminder times before the server went live with them stay silent`() {
+        marks.marks.clear()
+        marks.insert(ServerMark(ServerMarks.EVENT_TIMES, clock.millis()))
+        invite(event(reminderMinutes = listOf(60, 30)), ben)
+
+        service.sendDue()
+        assertTrue(android.sent.isEmpty())
+
+        sendAt(inAnHour - minutes(30))
+        assertEquals(1, sentTo(ben).size)
+    }
+
+    @Test
+    fun `the setting eventReminderMinutes only turns reminders off with 0, its other values do not count`() {
         settings(ben, "taskReminderMinutes" to "0")
-        settings(clara, "eventReminderMinutes" to "120")
+        settings(clara, "eventReminderMinutes" to "15")
         settings(dora, "eventReminderMinutes" to "0")
-        val event = event(startAt = inAnHour + minutes(30))
+        val event = event()
         listOf(ben, clara, dora).forEach { invite(event, it) }
 
         service.sendDue()
-        assertEquals(listOf(0, 1, 0), listOf(ben, clara, dora).map { sentTo(it).size })
 
-        clock.advance(minutes(30))
-        service.sendDue()
         assertEquals(listOf(1, 1, 0), listOf(ben, clara, dora).map { sentTo(it).size })
     }
 

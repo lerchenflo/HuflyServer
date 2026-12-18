@@ -16,16 +16,11 @@ data class NotificationPreferences(
     val mutedTypes: Set<String> = emptySet(),
     /** Lead time of task due reminders; 0 turns them off. */
     val taskReminderMinutes: Int = 60,
-    /** Lead time of event start reminders; 0 turns them off. */
-    val eventReminderMinutes: Int = 60,
+    /** Off with `eventReminderMinutes` 0; its other values are from before events had their own reminder times. */
+    val eventReminders: Boolean = true,
 ) {
     /** When to remind of a task due at [dueAt], null when reminders are off. */
-    fun taskReminderAt(dueAt: Long): Long? = reminderAt(dueAt, taskReminderMinutes)
-
-    /** When to remind of an event starting at [startAt], null when reminders are off. */
-    fun eventReminderAt(startAt: Long): Long? = reminderAt(startAt, eventReminderMinutes)
-
-    private fun reminderAt(at: Long, minutes: Int): Long? = if (minutes == 0) null else at - minutes * 60_000L
+    fun taskReminderAt(dueAt: Long): Long? = if (taskReminderMinutes == 0) null else dueAt - taskReminderMinutes * 60_000L
 
     fun mutes(type: String?): Boolean = type != null && type !in UNMUTABLE_TYPES && type in mutedTypes
 
@@ -50,7 +45,7 @@ data class NotificationPreferences(
                 } ?: defaults.zone,
                 mutedTypes = values["notificationMutedTypes"].orEmpty().split(',').map { it.trim() }.filterTo(mutableSetOf()) { it.isNotEmpty() },
                 taskReminderMinutes = minutes(values["taskReminderMinutes"]) ?: defaults.taskReminderMinutes,
-                eventReminderMinutes = minutes(values["eventReminderMinutes"]) ?: defaults.eventReminderMinutes,
+                eventReminders = values["eventReminderMinutes"]?.toIntOrNull() != 0,
             )
         }
     }

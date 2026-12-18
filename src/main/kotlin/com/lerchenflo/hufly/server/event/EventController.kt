@@ -243,4 +243,6 @@ class EventController(
 private const val MAX_LESSON_HOURS = 336L
 private const val MAX_REMINDERS = 5
 private const val REMINDER_STEP = 5
-private const val MAX_REMINDER_MINUTES = 14 * 24 * 60
+
+/** Two weeks. */
+const val MAX_REMINDER_MINUTES = 14 * 24 * 60

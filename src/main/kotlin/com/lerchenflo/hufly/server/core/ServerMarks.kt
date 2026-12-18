@@ -23,4 +23,9 @@ class ServerMarks(private val repository: ServerMarkRepository, private val cloc
             repository.findById(name)!!.at
         }
     }
+
+    companion object {
+        /** Events with their own reminder times and answer deadlines (2026-12-18). */
+        const val EVENT_TIMES = "eventTimes"
+    }
 }
