@@ -58,8 +58,7 @@ class LessonPlacement(
     }
 
     /** Until then accepted people may leave and decliners come back; later only the organiser changes who has a place. */
-    fun deadlineOf(key: Long?): Long =
-        startOf(key) - (event.leaveLockHours?.takeIf { it > 0 } ?: DEFAULT_LOCK_HOURS) * MILLIS_PER_HOUR
+    fun deadlineOf(key: Long?): Long = event.answerDeadline(startOf(key))
 
     fun isFixed(key: Long?): Boolean = now >= deadlineOf(key)
 
@@ -96,6 +95,10 @@ class LessonPlacement(
 
     companion object {
         const val ROUND_MILLIS = 3 * MILLIS_PER_HOUR
-        private const val DEFAULT_LOCK_HOURS = 24
     }
 }
+
+/** The answer deadline of a lesson's date starting at [startAt]. */
+fun Event.answerDeadline(startAt: Long): Long = startAt - (leaveLockHours?.takeIf { it > 0 } ?: DEFAULT_LOCK_HOURS) * MILLIS_PER_HOUR
+
+private const val DEFAULT_LOCK_HOURS = 24

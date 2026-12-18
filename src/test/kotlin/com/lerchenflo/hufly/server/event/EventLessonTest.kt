@@ -117,7 +117,7 @@ class EventLessonTest {
 
     private fun offered() = published.filterIsInstance<LessonPlaceOffered>()
 
-    private fun offer(event: Event, by: User, user: User, key: Long? = null) = LessonPlaceOffered(STABLE_ID, by.id, event.id, listOf(user.id), key)
+    private fun offer(event: Event, by: User, user: User, key: Long? = null) = LessonPlaceOffered(STABLE_ID, by.id, event.id, listOf(user.id), key, startAt = key ?: start)
 
     private fun offers() = offerRepository.offers.map { it.userId to it.occurrenceStartAt }
 

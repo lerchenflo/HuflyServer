@@ -9,8 +9,8 @@ import org.bson.types.ObjectId
  */
 sealed interface NotificationEvent {
     val stableId: ObjectId
-    /** The requester; not notified about their own action. */
-    val actorUserId: ObjectId
+    /** The requester; not notified about their own action. Null when time caused it. */
+    val actorUserId: ObjectId?
 }
 
 data class NotePosted(override val stableId: ObjectId, override val actorUserId: ObjectId, val noteId: ObjectId) : NotificationEvent
@@ -24,13 +24,40 @@ data class EventInvited(
     val occurrenceStartAt: Long?,
 ) : NotificationEvent
 
-/** [userIds] moved up from a lesson's waiting list and are offered a place on the date [occurrenceStartAt] (null: a single event). */
+/**
+ * [userIds] moved up from a lesson's waiting list on the date [occurrenceStartAt] (null: a single event), which starts
+ * at [startAt]. [opened]: after the answer deadline, so others may be asked for the same place.
+ */
 data class LessonPlaceOffered(
     override val stableId: ObjectId,
-    override val actorUserId: ObjectId,
+    override val actorUserId: ObjectId?,
     val eventId: ObjectId,
     val userIds: List<ObjectId>,
     val occurrenceStartAt: Long?,
+    val startAt: Long,
+    val opened: Boolean = false,
+) : NotificationEvent
+
+/** [userIds] have a place on a lesson's date but did not answer yet, a day before its answer deadline. */
+data class LessonAnswersEnding(
+    override val stableId: ObjectId,
+    val eventId: ObjectId,
+    val userIds: List<ObjectId>,
+    val occurrenceStartAt: Long?,
+    val startAt: Long,
+) : NotificationEvent {
+    override val actorUserId = null
+}
+
+/** [accepted] of a lesson date's [places] are taken; for the organiser, who gets this instead of every single answer. */
+data class LessonCounted(
+    override val stableId: ObjectId,
+    override val actorUserId: ObjectId?,
+    val eventId: ObjectId,
+    val occurrenceStartAt: Long?,
+    val startAt: Long,
+    val accepted: Int,
+    val places: Int,
 ) : NotificationEvent
 
 /** The invitee [actorUserId] changed their answer, for one date of a series when [occurrenceStartAt] is set. */

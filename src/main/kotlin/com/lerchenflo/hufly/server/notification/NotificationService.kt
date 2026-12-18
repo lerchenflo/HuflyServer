@@ -1,18 +1,21 @@
 package com.lerchenflo.hufly.server.notification
 
 import com.lerchenflo.hufly.server.core.Clock
-import com.lerchenflo.hufly.server.core.MILLIS_PER_HOUR
 import com.lerchenflo.hufly.server.core.logging.LogUser
 import com.lerchenflo.hufly.server.core.notification.EventChange
 import com.lerchenflo.hufly.server.core.notification.EventChanged
 import com.lerchenflo.hufly.server.core.notification.EventInvited
 import com.lerchenflo.hufly.server.core.notification.InvitationAnswered
+import com.lerchenflo.hufly.server.core.notification.LessonAnswersEnding
+import com.lerchenflo.hufly.server.core.notification.LessonCounted
 import com.lerchenflo.hufly.server.core.notification.LessonPlaceOffered
 import com.lerchenflo.hufly.server.core.notification.JoinAccepted
 import com.lerchenflo.hufly.server.core.notification.JoinRequested
 import com.lerchenflo.hufly.server.core.notification.NotePosted
 import com.lerchenflo.hufly.server.core.notification.NotificationEvent
 import com.lerchenflo.hufly.server.core.notification.TaskAssigned
+import com.lerchenflo.hufly.server.event.answerDeadline
+import com.lerchenflo.hufly.server.event.model.Event
 import com.lerchenflo.hufly.server.notification.model.DigestItem
 import com.lerchenflo.hufly.server.notification.model.NotificationPreferences
 import com.lerchenflo.hufly.server.notification.model.PushMessage
@@ -57,6 +60,7 @@ class NotificationService(
     private val digestRepository: DigestItemRepository,
     private val sentReminders: SentReminderRepository,
     private val pushTitles: PushTitles,
+    private val reminders: Reminders,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -69,6 +73,8 @@ class NotificationService(
                 is EventInvited -> eventInvited(event)
                 is InvitationAnswered -> invitationAnswered(event)
                 is LessonPlaceOffered -> placeOffered(event)
+                is LessonAnswersEnding -> answersEnding(event)
+                is LessonCounted -> lessonCounted(event)
                 is EventChanged -> eventChanged(event)
                 is TaskAssigned -> taskAssigned(event)
                 is JoinRequested -> joinRequested(event)
@@ -87,38 +93,69 @@ class NotificationService(
     }
 
     private fun eventInvited(event: EventInvited) {
-        val calendarEvent = eventRepository.findById(event.eventId)?.takeIf { it.stableId == event.stableId && !it.deleted } ?: return
+        val calendarEvent = liveEvent(event, event.eventId) ?: return
         val from = userRepository.findById(event.actorUserId)?.displayName ?: return
         val at = event.occurrenceStartAt ?: calendarEvent.startAt
         deliver(members(event, event.userIds)) { zone ->
             PushMessage(
                 "Einladung: ${calendarEvent.title}",
-                "${format(at, zone)} · von $from",
+                "${format(at, zone)} · von $from" + answerBy(calendarEvent, at, zone),
                 data("event_invitation", "eventId" to calendarEvent.id, event.occurrenceStartAt),
             )
         }
     }
 
     /**
-     * Reads like the organiser's invitation, since invitees never learn about the waiting list. Has an answer time, so
-     * it goes out at once, also to digest users; it is an invitation for whoever mutes those.
+     * Before the answer deadline it reads like the organiser's invitation, since invitees never learn about the waiting
+     * list; a place opened afterwards goes to the fastest. Time matters, so it goes out at once, also to digest users.
      */
     private fun placeOffered(event: LessonPlaceOffered) {
-        val calendarEvent = eventRepository.findById(event.eventId)?.takeIf { it.stableId == event.stableId && !it.deleted } ?: return
+        val calendarEvent = liveEvent(event, event.eventId) ?: return
         val from = userRepository.findById(calendarEvent.creatorUserId)?.displayName ?: return
-        val at = event.occurrenceStartAt ?: calendarEvent.startAt
-        val answerBy = calendarEvent.answerHours?.let { clock.millis() + it * MILLIS_PER_HOUR }?.takeIf { it < at }
-        deliver(members(event, event.userIds), atOnce = true) { zone ->
+        deliver(members(event, event.userIds), atOnce = true, absentAt = event.startAt.takeIf { event.opened }) { zone ->
+            val at = format(event.startAt, zone)
             PushMessage(
-                "Einladung: ${calendarEvent.title}",
-                "${format(at, zone)} · von $from" + (answerBy?.let { " · zusagen bis ${format(it, zone)}" } ?: ""),
+                if (event.opened) "Platz frei: ${calendarEvent.title}" else "Einladung: ${calendarEvent.title}",
+                if (event.opened) "$at · wer zuerst zusagt, bekommt den Platz" else "$at · von $from" + answerBy(calendarEvent, event.startAt, zone),
                 data("event_invitation", "eventId" to calendarEvent.id, event.occurrenceStartAt),
             )
         }
     }
 
+    private fun answersEnding(event: LessonAnswersEnding) {
+        val calendarEvent = liveEvent(event, event.eventId) ?: return
+        deliver(members(event, event.userIds), atOnce = true, absentAt = event.startAt) { zone ->
+            PushMessage(
+                "${calendarEvent.title}: noch 24 Stunden zum Zusagen",
+                format(event.startAt, zone) + answerBy(calendarEvent, event.startAt, zone),
+                data("event_invitation", "eventId" to calendarEvent.id, event.occurrenceStartAt),
+            )
+        }
+    }
+
+    private fun lessonCounted(event: LessonCounted) {
+        val calendarEvent = liveEvent(event, event.eventId) ?: return
+        deliver(members(event, listOf(calendarEvent.creatorUserId))) { zone ->
+            PushMessage(
+                if (event.accepted >= event.places) "${calendarEvent.title} ist voll: ${event.accepted} von ${event.places}"
+                else "${calendarEvent.title}: ${event.accepted} von ${event.places} Plätzen besetzt",
+                format(event.startAt, zone),
+                data("invitation_answer", "eventId" to calendarEvent.id, event.occurrenceStartAt),
+            )
+        }
+    }
+
+    private fun liveEvent(event: NotificationEvent, eventId: ObjectId) =
+        eventRepository.findById(eventId)?.takeIf { it.stableId == event.stableId && !it.deleted }
+
+    /** " · zusagen bis ..." for a lesson's date starting at [startAt] while its answer deadline is ahead, else empty. */
+    private fun answerBy(event: Event, startAt: Long, zone: TimeZone): String {
+        if (event.maxParticipants == null) return ""
+        return event.answerDeadline(startAt).takeIf { it > clock.millis() }?.let { " · zusagen bis ${format(it, zone)}" } ?: ""
+    }
+
     private fun invitationAnswered(event: InvitationAnswered) {
-        val calendarEvent = eventRepository.findById(event.eventId)?.takeIf { it.stableId == event.stableId && !it.deleted } ?: return
+        val calendarEvent = liveEvent(event, event.eventId) ?: return
         val who = userRepository.findById(event.actorUserId)?.displayName ?: return
         val at = event.occurrenceStartAt ?: calendarEvent.startAt
         deliver(members(event, listOf(calendarEvent.creatorUserId))) { zone ->
@@ -215,14 +252,17 @@ class NotificationService(
         }
     }
 
+    /** [absentAt]: users with an absence on that day are skipped. */
     private fun deliver(
         recipients: List<User>,
         onPushed: (User, NotificationPreferences) -> Unit = { _, _ -> },
         atOnce: Boolean = false,
+        absentAt: Long? = null,
         message: (TimeZone) -> PushMessage,
     ) {
         recipients.forEach { user ->
             val preferences = NotificationPreferences.of(settingsRepository.findById(user.accountId)?.values)
+            if (absentAt != null && reminders.isAbsent(user, absentAt, preferences.zone)) return@forEach
             // The stable lets an app with several stables open the right one on a tap.
             val push = message(preferences.zone).let { message ->
                 val type = message.data["type"]

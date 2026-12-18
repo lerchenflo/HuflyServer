@@ -109,7 +109,7 @@ class LessonService(
         movedUp.groupBy({ it.first.userId }, { it.second })
             .map { (userId, keys) -> userId to keys.minWith(nullsFirst(naturalOrder<Long>())) }
             .groupBy({ it.second }, { it.first })
-            .forEach { (key, userIds) -> events.publishEvent(LessonPlaceOffered(event.stableId, actorUserId, event.id, userIds, key)) }
+            .forEach { (key, userIds) -> events.publishEvent(LessonPlaceOffered(event.stableId, actorUserId, event.id, userIds, key, placement.startOf(key))) }
     }
 
     private fun offer(invitation: EventInvitation, key: Long?, now: Long) = retryOnDuplicate {

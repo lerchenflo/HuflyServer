@@ -1,11 +1,14 @@
 package com.lerchenflo.hufly.server.notification
 
+import com.lerchenflo.hufly.server.absence.model.Absence
 import com.lerchenflo.hufly.server.authentication.model.RefreshToken
 import com.lerchenflo.hufly.server.core.logging.LogUser
 import com.lerchenflo.hufly.server.core.notification.EventChange
 import com.lerchenflo.hufly.server.core.notification.EventChanged
 import com.lerchenflo.hufly.server.core.notification.EventInvited
 import com.lerchenflo.hufly.server.core.notification.InvitationAnswered
+import com.lerchenflo.hufly.server.core.notification.LessonAnswersEnding
+import com.lerchenflo.hufly.server.core.notification.LessonCounted
 import com.lerchenflo.hufly.server.core.notification.LessonPlaceOffered
 import com.lerchenflo.hufly.server.core.notification.NotePosted
 import com.lerchenflo.hufly.server.core.notification.TaskAssigned
@@ -16,6 +19,7 @@ import com.lerchenflo.hufly.server.event.model.Event
 import com.lerchenflo.hufly.server.note.model.StableNote
 import com.lerchenflo.hufly.server.notification.model.PushMessage
 import com.lerchenflo.hufly.server.notification.model.PushPlatform
+import com.lerchenflo.hufly.server.repository.FakeAbsenceRepository
 import com.lerchenflo.hufly.server.repository.FakeDigestItemRepository
 import com.lerchenflo.hufly.server.repository.FakeEventRepository
 import com.lerchenflo.hufly.server.repository.FakeNoteRepository
@@ -27,6 +31,7 @@ import com.lerchenflo.hufly.server.task.model.StableTask
 import com.lerchenflo.hufly.server.testdata.OTHER_STABLE_ID
 import com.lerchenflo.hufly.server.testdata.STABLE_ID
 import com.lerchenflo.hufly.server.testdata.days
+import com.lerchenflo.hufly.server.testdata.epochDay
 import com.lerchenflo.hufly.server.testdata.hours
 import com.lerchenflo.hufly.server.testdata.millis
 import com.lerchenflo.hufly.server.testdata.minutes
@@ -55,8 +60,11 @@ class NotificationServiceTest {
     private val stableRepository = com.lerchenflo.hufly.server.repository.FakeStableRepository()
     private val android = FakePushSender(PushPlatform.ANDROID)
     private val pushService = PushService(sessions, listOf(android), Executor { it.run() }, clock)
+    private val absenceRepository = FakeAbsenceRepository()
+    private val pushTitles = PushTitles(userRepository, stableRepository)
     private val service = NotificationService(
-        userRepository, userRepository.accounts, stableRepository, settingsRepository, noteRepository, eventRepository, taskRepository, pushService, digestRepository, sentReminders, PushTitles(userRepository, stableRepository), clock,
+        userRepository, userRepository.accounts, stableRepository, settingsRepository, noteRepository, eventRepository, taskRepository, pushService, digestRepository, sentReminders, pushTitles,
+        Reminders(userRepository, settingsRepository, absenceRepository, pushService, pushTitles), clock,
     )
 
     private val anna = testUser(email = "anna@hufly.test")
@@ -180,42 +188,102 @@ class NotificationServiceTest {
         put("stableId", STABLE_ID.toHexString())
     }
 
+    private fun lessonEvent(recurrence: Recurrence? = null) = eventRepository.save(event(recurrence).copy(maxParticipants = 4))
+
+    private val weekly = Recurrence(RecurrenceFrequency.WEEKLY, 1, emptyList(), null, null, "Europe/Vienna")
+
+    private fun absent(user: User, day: String) = absenceRepository.save(
+        Absence(stableId = STABLE_ID, userId = user.id, from = epochDay(day), until = epochDay(day), note = "",
+            createdByUserId = user.id, updatedAt = clock.millis(), updatedBy = user.id)
+    )
+
     @Test
-    fun `a place offered from the waiting list reads like the organiser's invitation, with the answer time`() {
-        val event = eventRepository.save(event().copy(maxParticipants = 2, answerHours = 12))
+    fun `an invitation to a lesson names its answer deadline, unless that is over`() {
+        val event = lessonEvent()
+        val earlyLock = eventRepository.save(event().copy(maxParticipants = 4, leaveLockHours = 336))
 
-        service.on(LessonPlaceOffered(STABLE_ID, clara.id, event.id, listOf(ben.id), occurrenceStartAt = null))
+        listOf(event, earlyLock).forEach { service.on(EventInvited(STABLE_ID, anna.id, it.id, listOf(ben.id), occurrenceStartAt = null)) }
 
-        assertEquals(listOf(PushMessage("Einladung: Springstunde", "Fr. 09.10. 17:00 · von anna · zusagen bis Mo. 05.10. 22:00", offerData(event))), sentTo(ben))
+        assertEquals(listOf("Fr. 09.10. 17:00 · von anna · zusagen bis Do. 08.10. 17:00", "Fr. 09.10. 17:00 · von anna"), sentTo(ben).map { it.body })
     }
 
     @Test
-    fun `an offer without an answer time, or one ending after the start, reads like a plain invitation`() {
-        val event = eventRepository.save(event(Recurrence(RecurrenceFrequency.WEEKLY, 1, emptyList(), null, null, "Europe/Vienna")).copy(maxParticipants = 2))
-        val late = eventRepository.save(event().copy(maxParticipants = 2, answerHours = 200))
+    fun `moving up before the deadline reads like the organiser's invitation, at the date's own start`() {
+        val event = lessonEvent(weekly)
+        val key = lesson + days(7)
 
-        service.on(LessonPlaceOffered(STABLE_ID, clara.id, event.id, listOf(ben.id), occurrenceStartAt = lesson + days(7)))
-        service.on(LessonPlaceOffered(STABLE_ID, clara.id, late.id, listOf(ben.id), occurrenceStartAt = null))
+        service.on(LessonPlaceOffered(STABLE_ID, clara.id, event.id, listOf(ben.id), key, startAt = key + hours(1)))
 
         assertEquals(
-            listOf(
-                PushMessage("Einladung: Springstunde", "Fr. 16.10. 17:00 · von anna", offerData(event, lesson + days(7))),
-                PushMessage("Einladung: Springstunde", "Fr. 09.10. 17:00 · von anna", offerData(late)),
-            ),
+            listOf(PushMessage("Einladung: Springstunde", "Fr. 16.10. 18:00 · von anna · zusagen bis Do. 15.10. 18:00", offerData(event, key))),
             sentTo(ben),
         )
     }
 
     @Test
-    fun `an offer reaches digest users at once, muted invitations mute it`() {
+    fun `a place opened after the deadline goes to the fastest`() {
+        val event = lessonEvent()
+
+        service.on(LessonPlaceOffered(STABLE_ID, null, event.id, listOf(ben.id), null, startAt = lesson, opened = true))
+
+        assertEquals(listOf(PushMessage("Platz frei: Springstunde", "Fr. 09.10. 17:00 · wer zuerst zusagt, bekommt den Platz", offerData(event))), sentTo(ben))
+    }
+
+    @Test
+    fun `a warning tells how long answers are open`() {
+        val event = lessonEvent()
+
+        service.on(LessonAnswersEnding(STABLE_ID, event.id, listOf(ben.id), null, startAt = lesson))
+
+        assertEquals(listOf(PushMessage("Springstunde: noch 24 Stunden zum Zusagen", "Fr. 09.10. 17:00 · zusagen bis Do. 08.10. 17:00", offerData(event))), sentTo(ben))
+    }
+
+    @Test
+    fun `lesson pushes reach digest users at once, muted invitations mute them`() {
         settingsRepository.save(UserSettings(ben.id, mapOf("notificationDigest" to "true"), clock.millis()))
         settingsRepository.save(UserSettings(clara.id, mapOf("notificationMutedTypes" to "event_invitation"), clock.millis()))
-        val event = eventRepository.save(event().copy(maxParticipants = 2))
+        val event = lessonEvent()
+        val users = listOf(ben.id, clara.id)
 
-        service.on(LessonPlaceOffered(STABLE_ID, anna.id, event.id, listOf(ben.id, clara.id), occurrenceStartAt = null))
+        service.on(LessonPlaceOffered(STABLE_ID, anna.id, event.id, users, null, startAt = lesson))
+        service.on(LessonPlaceOffered(STABLE_ID, null, event.id, users, null, startAt = lesson, opened = true))
+        service.on(LessonAnswersEnding(STABLE_ID, event.id, users, null, startAt = lesson))
 
-        assertEquals(1, sentTo(ben).size)
+        assertEquals(3, sentTo(ben).size)
         assertTrue(sentTo(clara).isEmpty() && digestRepository.items.isEmpty())
+    }
+
+    @Test
+    fun `someone absent on the day gets neither the warning nor an opened place, moving up still reaches them`() {
+        absent(ben, "2026-10-09")
+        absent(clara, "2026-10-08")
+        val event = lessonEvent()
+        val users = listOf(ben.id, clara.id)
+
+        service.on(LessonPlaceOffered(STABLE_ID, null, event.id, users, null, startAt = lesson, opened = true))
+        service.on(LessonAnswersEnding(STABLE_ID, event.id, users, null, startAt = lesson))
+        assertEquals(listOf(0, 2), listOf(ben, clara).map { sentTo(it).size })
+
+        service.on(LessonPlaceOffered(STABLE_ID, anna.id, event.id, listOf(ben.id), null, startAt = lesson))
+        assertEquals(1, sentTo(ben).size)
+    }
+
+    @Test
+    fun `the organiser hears how many places of a lesson are taken`() {
+        val event = lessonEvent(weekly)
+        val key = lesson + days(7)
+
+        service.on(LessonCounted(STABLE_ID, ben.id, event.id, key, startAt = key, accepted = 3, places = 4))
+        service.on(LessonCounted(STABLE_ID, null, event.id, key, startAt = key, accepted = 4, places = 4))
+
+        val data = offerData(event, key) + ("type" to "invitation_answer")
+        assertEquals(
+            listOf(
+                PushMessage("Springstunde: 3 von 4 Plätzen besetzt", "Fr. 16.10. 17:00", data),
+                PushMessage("Springstunde ist voll: 4 von 4", "Fr. 16.10. 17:00", data),
+            ),
+            sentTo(anna),
+        )
     }
 
     private fun eventUpdate(event: Event, change: String, occurrenceAt: Long? = null) = buildMap {
