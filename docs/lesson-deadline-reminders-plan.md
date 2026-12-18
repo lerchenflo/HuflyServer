@@ -86,11 +86,11 @@ Each: failing test first, max 5 files, full `./gradlew test`, review, commit.
 4. [x] Reminders per event - `UpcomingEvents.kt`, `EventReminderService.kt`, `EventParticipation.kt`, `NotificationPreferences.kt`, `EventReminderServiceTest.kt`.
 5. [x] End of the automatic decline - `LessonOfferTimeouts.kt` (deleted), `EventService.kt`, `EventLessonTest.kt`.
 6. [x] Placement by time + 409 rules - `LessonPlacement.kt`, `LessonService.kt`, `LessonPlacementTest.kt` (shared cases), `EventLessonTest.kt` - risk: differs from the client.
-7. [ ] `lessonDates` row - `LessonDate.kt`, repository, fake, `FakeRepositoryConfig.kt`, Mongo test.
+7. [x] `lessonDates` row - `LessonDate.kt`, repository, fake, `FakeRepositoryConfig.kt`, Mongo test.
 8. [ ] `LessonService` uses it - `LessonService.kt` + 4 tests that build it.
 9. [ ] Stable deletion + dropping `lessonOffers` - `StableDeletionService.kt`, `EventMigration.kt`, 2 tests.
 10. [ ] Remove `LessonOffer` - 4 files deleted, `FakeRepositoryConfig.kt`.
-11. [ ] Push texts: opening, warning, count, "zusagen bis" - `NotificationEvent.kt`, `NotificationService.kt`, `NotificationServiceTest.kt`.
+11. [x] Push texts: opening, warning, count, "zusagen bis" - `NotificationEvent.kt`, `NotificationService.kt`, `NotificationServiceTest.kt`.
 12. [ ] Openings and results on changes - `LessonService.kt`, `EventService.kt`, `EventOccurrenceService.kt`, `EventLessonTest.kt`.
 13. [ ] Job: warning, rounds, count at the deadline - `LessonDeadlines.kt`, `LessonDeadlinesTest.kt`, `LessonService.kt`.
 14. [ ] Docs - `CLAUDE.md`, `docs/domain-model.html`, `TODO.md`, this status; contract reply to the client session.

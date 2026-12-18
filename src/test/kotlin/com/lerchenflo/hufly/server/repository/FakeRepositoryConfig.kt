@@ -86,6 +86,9 @@ class FakeRepositoryConfig {
     fun fakeLessonOfferRepository() = FakeLessonOfferRepository()
 
     @Bean @Primary
+    fun fakeLessonDateRepository() = FakeLessonDateRepository()
+
+    @Bean @Primary
     fun fakeLessonLockRepository() = FakeLessonLockRepository()
 
     @Bean @Primary
