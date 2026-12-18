@@ -85,7 +85,7 @@ Each: failing test first, max 5 files, full `./gradlew test`, review, commit.
 3. [x] Go-live mark - `ServerMarks.kt`, repository, fake, `FakeRepositoryConfig.kt`, test.
 4. [x] Reminders per event - `UpcomingEvents.kt`, `EventReminderService.kt`, `EventParticipation.kt`, `NotificationPreferences.kt`, `EventReminderServiceTest.kt`.
 5. [x] End of the automatic decline - `LessonOfferTimeouts.kt` (deleted), `EventService.kt`, `EventLessonTest.kt`.
-6. [ ] Placement by time + 409 rules - `LessonPlacement.kt`, `LessonService.kt`, `LessonPlacementTest.kt` (shared cases), `EventLessonTest.kt` - risk: differs from the client.
+6. [x] Placement by time + 409 rules - `LessonPlacement.kt`, `LessonService.kt`, `LessonPlacementTest.kt` (shared cases), `EventLessonTest.kt` - risk: differs from the client.
 7. [ ] `lessonDates` row - `LessonDate.kt`, repository, fake, `FakeRepositoryConfig.kt`, Mongo test.
 8. [ ] `LessonService` uses it - `LessonService.kt` + 4 tests that build it.
 9. [ ] Stable deletion + dropping `lessonOffers` - `StableDeletionService.kt`, `EventMigration.kt`, 2 tests.

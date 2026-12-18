@@ -11,7 +11,10 @@ import com.lerchenflo.hufly.server.event.model.InvitationStatus.ACCEPTED
 import com.lerchenflo.hufly.server.event.model.InvitationStatus.DECLINED
 import com.lerchenflo.hufly.server.event.model.InvitationStatus.PENDING
 import com.lerchenflo.hufly.server.testdata.STABLE_ID
+import com.lerchenflo.hufly.server.testdata.days
+import com.lerchenflo.hufly.server.testdata.hours
 import com.lerchenflo.hufly.server.testdata.millis
+import com.lerchenflo.hufly.server.testdata.minutes
 import org.bson.types.ObjectId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -61,7 +64,7 @@ class LessonPlacementTest {
         val event = lesson(maxParticipants = 2)
         val invitations = listOf(invitation(event, anna), invitation(event, ben, ACCEPTED), invitation(event, clara), invitation(event, dora))
 
-        val placement = LessonPlacement(event, invitations, emptyList(), emptyList())
+        val placement = LessonPlacement(event, invitations, emptyList(), emptyList(), now = 0)
 
         assertEquals(mapOf(anna to 0, ben to 0, clara to 1, dora to 2), seats(placement, null))
         assertEquals(0, placement.freePlaces(null))
@@ -72,7 +75,7 @@ class LessonPlacementTest {
         val event = lesson(maxParticipants = 1)
         val invitations = listOf(invitation(event, anna, ACCEPTED), invitation(event, ben, ACCEPTED), invitation(event, clara))
 
-        assertEquals(mapOf(anna to 0, ben to 0, clara to 1), seats(LessonPlacement(event, invitations, emptyList(), emptyList()), null))
+        assertEquals(mapOf(anna to 0, ben to 0, clara to 1), seats(LessonPlacement(event, invitations, emptyList(), emptyList(), now = 0), null))
     }
 
     @Test
@@ -80,7 +83,7 @@ class LessonPlacementTest {
         val event = lesson(maxParticipants = 2, order = listOf(dora, ObjectId.get(), clara))
         val invitations = listOf(invitation(event, anna), invitation(event, ben), invitation(event, clara), invitation(event, dora))
 
-        assertEquals(mapOf(dora to 0, clara to 0, anna to 1, ben to 2), seats(LessonPlacement(event, invitations, emptyList(), emptyList()), null))
+        assertEquals(mapOf(dora to 0, clara to 0, anna to 1, ben to 2), seats(LessonPlacement(event, invitations, emptyList(), emptyList(), now = 0), null))
     }
 
     @Test
@@ -88,7 +91,7 @@ class LessonPlacementTest {
         val event = lesson(maxParticipants = 1)
         val invitations = listOf(invitation(event, organiser, ACCEPTED), invitation(event, anna, DECLINED), invitation(event, ben), invitation(event, clara))
 
-        val placement = LessonPlacement(event, invitations, emptyList(), emptyList())
+        val placement = LessonPlacement(event, invitations, emptyList(), emptyList(), now = 0)
 
         assertEquals(mapOf(anna to null, ben to 0, clara to 1), seats(placement, null))
         assertEquals(0, placement.freePlaces(null))
@@ -99,14 +102,14 @@ class LessonPlacementTest {
         val event = lesson(maxParticipants = 3)
         val invitations = listOf(invitation(event, anna, ACCEPTED), invitation(event, ben), invitation(event, clara, DECLINED))
 
-        assertEquals(1, LessonPlacement(event, invitations, emptyList(), emptyList()).freePlaces(null))
+        assertEquals(1, LessonPlacement(event, invitations, emptyList(), emptyList(), now = 0).freePlaces(null))
     }
 
     @Test
     fun `a plain event has no placement`() {
         val event = lesson(maxParticipants = null)
 
-        assertNull(LessonPlacement(event, listOf(invitation(event, anna)), emptyList(), emptyList()).seatsOn(null))
+        assertNull(LessonPlacement(event, listOf(invitation(event, anna)), emptyList(), emptyList(), now = 0).seatsOn(null))
     }
 
     @Test
@@ -123,6 +126,7 @@ class LessonPlacementTest {
             listOf(annaSeries, benSeries, claraSeries, doraOnSecond, benOnSecond),
             listOf(removed(event, second, anna)),
             listOf(answer(annaSeries, start, DECLINED), answer(claraSeries, second, ACCEPTED)),
+            now = 0,
         )
 
         assertEquals(mapOf(anna to null, ben to 0, clara to 0), seats(placement, start))
@@ -136,6 +140,74 @@ class LessonPlacementTest {
         val event = lesson(maxParticipants = 1, weekly = true)
         val anna = invitation(event, anna, ACCEPTED)
 
-        assertEquals(PENDING, LessonPlacement(event, listOf(anna), emptyList(), emptyList()).seatsOn(start)!!.single().status)
+        assertEquals(PENDING, LessonPlacement(event, listOf(anna), emptyList(), emptyList(), now = 0).seatsOn(start)!!.single().status)
+    }
+
+    // The answer deadline. The same cases run on the client: 4 places, order A to H, A to C accepted, D silent.
+
+    private val people = ('A'..'H').associateWith { ObjectId.get() }
+    private val deadline = start - hours(24)
+
+    private fun lessonOfEight(leaveLockHours: Int? = 24) =
+        lesson(maxParticipants = 4, order = people.values.toList()).copy(leaveLockHours = leaveLockHours)
+
+    /** The open people asked at [now], as letters; [changed] answers differ from the start, null removes the person. */
+    private fun askedAt(now: Long, event: Event = lessonOfEight(), key: Long? = null, changes: List<EventOccurrence> = emptyList(), vararg changed: Pair<Char, InvitationStatus?>): String {
+        val statuses = people.keys.associateWith { if (it <= 'C') ACCEPTED else PENDING } + changed
+        val invitations = statuses.mapNotNull { (who, status) -> status?.let { invitation(event, people.getValue(who), if (key == null) it else PENDING) to it } }
+        val answers = if (key == null) emptyList() else invitations.filter { it.second != PENDING }.map { answer(it.first, key, it.second) }
+        val seats = LessonPlacement(event, invitations.map { it.first }, changes, answers, now).seatsOn(key)!!
+        val asked = seats.filter { it.status == PENDING && it.hasPlace }.map { it.invitation.userId }
+        return people.filterValues { it in asked }.keys.joinToString("")
+    }
+
+    @Test
+    fun `from the deadline on one more waiting person is asked every 3 hours`() {
+        val expected = listOf(
+            deadline - minutes(1) to "D", deadline - 1 to "D", deadline to "DE", deadline + hours(3) - minutes(1) to "DE",
+            deadline + hours(3) to "DEF", deadline + hours(6) to "DEFG", deadline + hours(12) to "DEFGH",
+        )
+
+        assertEquals(expected, expected.map { (now, _) -> now to askedAt(now) })
+    }
+
+    @Test
+    fun `a full lesson asks nobody, a place given back asks everyone up to the current round`() {
+        val later = deadline + hours(4)
+
+        assertEquals("", askedAt(later, changed = arrayOf('E' to ACCEPTED)))
+        assertEquals("DFG", askedAt(later, changed = arrayOf('E' to null)))
+        assertEquals("DEFG", askedAt(later, changed = arrayOf('A' to null)))
+    }
+
+    @Test
+    fun `after the deadline a decliner makes room for the next one at once`() {
+        assertEquals("EF", askedAt(deadline, changed = arrayOf('D' to DECLINED)))
+    }
+
+    @Test
+    fun `no leave lock or 0 hours count as 24, another one moves the deadline`() {
+        listOf(null, 0, 24).forEach { hours ->
+            assertEquals(listOf("D", "DE"), listOf(deadline - 1, deadline).map { askedAt(it, lessonOfEight(hours)) }, "$hours")
+        }
+        val earlier = start - hours(48)
+        assertEquals(listOf("D", "DE"), listOf(earlier - 1, earlier).map { askedAt(it, lessonOfEight(48)) })
+    }
+
+    @Test
+    fun `a moved date counts from its new start`() {
+        val series = lessonOfEight().copy(recurrence = lesson(weekly = true).recurrence)
+        val moved = removed(series, start).copy(startAt = start + hours(5), endAt = start + hours(6), removedUserIds = null)
+
+        assertEquals(listOf("D", "DE"), listOf(deadline, deadline + hours(5)).map { askedAt(it, series, start, listOf(moved)) })
+    }
+
+    @Test
+    fun `rounds stop at the start, a past date keeps its last state`() {
+        val lateLock = lessonOfEight(1)
+
+        assertEquals(listOf("DE", "DE", "DE"), listOf(start - 1, start, start + days(30)).map { askedAt(it, lateLock) })
+        val threeHours = lessonOfEight(3)
+        assertEquals(listOf("DE", "DE"), listOf(start - 1, start).map { askedAt(it, threeHours) })
     }
 }

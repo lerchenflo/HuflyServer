@@ -1,7 +1,6 @@
 package com.lerchenflo.hufly.server.event
 
 import com.lerchenflo.hufly.server.core.Clock
-import com.lerchenflo.hufly.server.core.MILLIS_PER_HOUR
 import com.lerchenflo.hufly.server.core.notification.LessonPlaceOffered
 import com.lerchenflo.hufly.server.event.model.Event
 import com.lerchenflo.hufly.server.event.model.EventInvitation
@@ -19,7 +18,7 @@ import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
 
 /**
- * The rules of lessons ([Event.maxParticipants] set): places, the waiting list and the leave lock, see [LessonPlacement].
+ * The rules of lessons ([Event.maxParticipants] set): places, the waiting list and the answer deadline, see [LessonPlacement].
  * Every change that can free or add a place runs through [movingUp]: whoever waited on a date that has not started and
  * has a place afterwards is offered it ([LessonOffer]) and pushed once, for their earliest such date. It runs under
  * the lesson's lock ([LessonLocks]), so checks inside the change see every other change of that lesson.
@@ -40,24 +39,25 @@ class LessonService(
         invitationRepository.findByEventIdAndDeletedFalse(event.id),
         occurrenceRepository.findByEventIdAndDeletedFalse(event.id),
         answerRepository.findByEventIdAndDeletedFalse(event.id),
+        clock.millis(),
     )
 
     /**
-     * 409 unless [invitation] may answer so for the date [key] (null: a single event): waiting people and decliners
-     * without a free place cannot accept, accepted ones cannot leave once the leave lock has started. Call it inside
-     * [movingUp] together with the answer's save.
+     * 409 unless [invitation] may answer so for the date [key] (null: a single event): people not asked (yet) cannot
+     * accept, from the answer deadline on accepted ones cannot leave and decliners not come back, before it decliners
+     * need a free place. Call it inside [movingUp] together with the answer's save.
      */
     fun requireAnswerAllowed(event: Event, invitation: EventInvitation, key: Long?, accepted: Boolean) {
         if (event.maxParticipants == null) return
         val placement = placement(event)
         val seat = placement.seatsOn(key)?.firstOrNull { it.invitation.id == invitation.id } ?: return
-        if (accepted) {
-            if (seat.isWaiting || (seat.status == InvitationStatus.DECLINED && placement.freePlaces(key) == 0)) throw conflict("Lesson: no free place")
-            return
-        }
-        val lockHours = event.leaveLockHours?.takeIf { it > 0 } ?: return
-        if (seat.status == InvitationStatus.ACCEPTED && clock.millis() >= placement.startOf(key) - lockHours * MILLIS_PER_HOUR) {
-            throw conflict("Lesson: leaving is locked")
+        when {
+            accepted && seat.isWaiting -> throw conflict("Lesson: no free place")
+            accepted && seat.status == InvitationStatus.DECLINED -> {
+                if (placement.isFixed(key)) throw conflict("Lesson: answers are fixed")
+                if (placement.freePlaces(key) == 0) throw conflict("Lesson: no free place")
+            }
+            !accepted && seat.status == InvitationStatus.ACCEPTED && placement.isFixed(key) -> throw conflict("Lesson: leaving is locked")
         }
     }
 

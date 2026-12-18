@@ -37,9 +37,9 @@ data class Event(
     val eventTypeId: ObjectId? = null,
     /** Set makes the event a lesson with places and a waiting list, see [com.lerchenflo.hufly.server.event.LessonPlacement]. */
     val maxParticipants: Int? = null,
-    /** Accepted participants cannot leave from this many hours before a date's start on; null or 0: never locked. */
+    /** A lesson's answer deadline: this many hours before a date's start; null or 0: 24. */
     val leaveLockHours: Int? = null,
-    /** How long someone moved up from the waiting list has to accept; null: no limit. */
+    /** Without effect since the answer deadline (2026-12-18), kept for released apps. */
     val answerHours: Int? = null,
     /** Who gets places first; may name users without an invitation, invitees missing from it come last. */
     val participantOrder: List<ObjectId> = emptyList(),

@@ -170,12 +170,52 @@ class EventLessonTest {
     }
 
     @Test
-    fun `without a leave lock accepted participants leave until the end`() {
-        val event = lesson(leaveLockHours = 0)
+    fun `without hours or with 0 the answers are fixed 24 hours before the start`() {
+        listOf(null, 0).forEach { hours ->
+            val event = lesson(maxParticipants = 3, leaveLockHours = hours)
+            respond(event, anna, accepted = true)
+            clock.advance(start - hours(24) - 1 - clock.millis())
+            respond(event, anna, accepted = false)
+            respond(event, anna, accepted = true)
+
+            clock.advance(1)
+            assertRefused("Lesson: leaving is locked") { respond(event, anna, accepted = false) }
+            clock.advance(-days(2))
+        }
+    }
+
+    @Test
+    fun `a decliner cannot come back from the deadline on, not even into a free place`() {
+        val event = lesson(maxParticipants = 3)
+        respond(event, anna, accepted = false)
+        clock.advance(start - hours(24) - 1 - clock.millis())
         respond(event, anna, accepted = true)
+        respond(event, anna, accepted = false)
+
+        clock.advance(1)
+        assertRefused("Lesson: answers are fixed") { respond(event, anna, accepted = true) }
+    }
+
+    @Test
+    fun `after the deadline the next ones waiting may take a free place until the lesson is full`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben, clara, dora))
+        clock.advance(start - hours(24) - clock.millis())
+
+        assertRefused("Lesson: no free place") { respond(event, clara, accepted = true) }
+        clock.advance(hours(3))
+        assertEquals(InvitationStatus.ACCEPTED, respond(event, clara, accepted = true).status)
+        assertRefused("Lesson: no free place") { respond(event, anna, accepted = true) }
+        assertEquals(InvitationStatus.DECLINED, respond(event, anna, accepted = false).status)
+    }
+
+    @Test
+    fun `without places answers can always change`() {
+        val event = eventService.createEvent(teacher, "Ausritt", "", start, start + hours(1), listOf(blitz.id), listOf(anna.id), lesson = LessonFields(leaveLockHours = 24))
         clock.advance(start - clock.millis())
 
-        assertEquals(InvitationStatus.DECLINED, respond(event, anna, accepted = false).status)
+        listOf(true, false, true).forEach { respond(event, anna, accepted = it) }
+
+        assertEquals(InvitationStatus.ACCEPTED, invitationOf(event, anna).status)
     }
 
     @Test
@@ -380,6 +420,18 @@ class EventLessonTest {
         assertEquals(InvitationStatus.ACCEPTED, (won.getOrThrow() as EventOccurrenceAnswer).status)
         assertRefused("Lesson: no free place") { lost.getOrThrow() }
         assertEquals(InvitationStatus.DECLINED, answerRepository.findByInvitationIdAndOccurrenceStartAt(invitationOf(event, ben).id, second)!!.status)
+    }
+
+    @Test
+    fun `two asked for the same place after the deadline, the faster one gets it`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben))
+        clock.advance(start - hours(24) - clock.millis())
+
+        val (won, lost) = race({ respond(event, ben, accepted = true) }, { respond(event, anna, accepted = true) })
+
+        assertEquals(InvitationStatus.ACCEPTED, (won.getOrThrow() as EventInvitation).status)
+        assertRefused("Lesson: no free place") { lost.getOrThrow() }
+        assertEquals(InvitationStatus.PENDING, invitationOf(event, anna).status)
     }
 
     // Members who leave
