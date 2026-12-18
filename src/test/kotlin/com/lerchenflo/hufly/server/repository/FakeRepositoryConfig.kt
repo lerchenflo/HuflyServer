@@ -89,6 +89,9 @@ class FakeRepositoryConfig {
     fun fakeLessonLockRepository() = FakeLessonLockRepository()
 
     @Bean @Primary
+    fun fakeServerMarkRepository() = FakeServerMarkRepository()
+
+    @Bean @Primary
     fun fakeVersionCounterStore() = com.lerchenflo.hufly.server.core.sync.FakeVersionCounterStore()
 
     @Bean @Primary
