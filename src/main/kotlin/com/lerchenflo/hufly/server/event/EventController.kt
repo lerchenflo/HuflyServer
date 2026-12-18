@@ -65,7 +65,19 @@ class EventController(
         @field:Size(max = 500) val participantOrder: List<String>? = null,
         /** Whether invitees see who else accepted; missing means yes, also on update. */
         val participantsVisible: Boolean = true,
+        /** Minutes before the start, see [reminders]; missing means the default on create and the stored ones on update. */
+        val reminderMinutes: List<Int?>? = null,
     ) {
+        fun reminders(): List<Int>? {
+            val minutes = reminderMinutes?.map { it ?: throw badRequest("reminderMinutes must be numbers") } ?: return null
+            if (minutes.size > MAX_REMINDERS) throw badRequest("At most $MAX_REMINDERS reminderMinutes")
+            if (minutes.any { it !in REMINDER_STEP..MAX_REMINDER_MINUTES || it % REMINDER_STEP != 0 }) {
+                throw badRequest("reminderMinutes must be $REMINDER_STEP..$MAX_REMINDER_MINUTES in steps of $REMINDER_STEP")
+            }
+            if (minutes.distinct().size != minutes.size) throw badRequest("Duplicate reminderMinutes")
+            return minutes
+        }
+
         fun lesson() = LessonFields(
             eventTypeId = eventTypeId?.let(::parseObjectId),
             maxParticipants = maxParticipants,
@@ -113,6 +125,7 @@ class EventController(
             request.split(),
             request.lesson(),
             request.participantsVisible,
+            request.reminders(),
         ).toEventResponse()
     }
 
@@ -125,6 +138,7 @@ class EventController(
             request.recurrence?.toRecurrence(request.startAt),
             request.lesson(),
             request.participantsVisible,
+            request.reminders(),
         ).toEventResponse()
     }
 
@@ -227,3 +241,6 @@ class EventController(
 }
 
 private const val MAX_LESSON_HOURS = 336L
+private const val MAX_REMINDERS = 5
+private const val REMINDER_STEP = 5
+private const val MAX_REMINDER_MINUTES = 14 * 24 * 60

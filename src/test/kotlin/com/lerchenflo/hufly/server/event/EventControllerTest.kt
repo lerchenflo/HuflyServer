@@ -182,6 +182,62 @@ class EventControllerTest {
         assertEquals(true, eventRepository.events.single().participantsVisible)
     }
 
+    // Reminder times per event (client 2026-12-18)
+
+    private fun storedReminders() = eventRepository.events.map { it.reminderMinutes }
+
+    @Test
+    fun `an event stores its reminder times and answers them in the order sent`() {
+        call(HttpMethod.POST, "/events", lessonJson(""""reminderMinutes":[2880,30]""")).andExpect {
+            status { isOk() }
+            content { json("""{"reminderMinutes":[2880, 30]}""") }
+        }
+        assertEquals(listOf(listOf(2880, 30)), storedReminders())
+    }
+
+    @Test
+    fun `an event created without reminder times reminds two hours before`() {
+        call(HttpMethod.POST, "/events", eventJson()).andExpect { content { json("""{"reminderMinutes":[120]}""") } }
+    }
+
+    @Test
+    fun `an edit without reminder times keeps the stored ones, an empty list turns them off`() {
+        val created = call(HttpMethod.POST, "/events", lessonJson(""""reminderMinutes":[60,1440]"""))
+        val eventId = objectMapper.readTree(created.andReturn().response.contentAsString)["id"].asString()
+
+        call(HttpMethod.PUT, "/events/$eventId", eventJson()).andExpect { content { json("""{"reminderMinutes":[60, 1440]}""") } }
+        assertEquals(listOf(listOf(60, 1440)), storedReminders())
+
+        call(HttpMethod.PUT, "/events/$eventId", lessonJson(""""reminderMinutes":[]""")).andExpect {
+            status { isOk() }
+            jsonPath("$.reminderMinutes") { isEmpty() }
+        }
+        assertEquals(listOf(emptyList()), storedReminders())
+    }
+
+    @Test
+    fun `a series split off without reminder times takes over those of the old series`() {
+        val weekly = """"recurrence":{"frequency":"WEEKLY","timeZone":"UTC"}"""
+        val created = call(HttpMethod.POST, "/events", lessonJson("""$weekly,"reminderMinutes":[30]"""))
+        val eventId = objectMapper.readTree(created.andReturn().response.contentAsString)["id"].asString()
+        val split = """$weekly,"splitFromEventId":"$eventId","splitFromOccurrenceStartAt":1790604800000"""
+
+        call(HttpMethod.POST, "/events", lessonJson(split)).andExpect { content { json("""{"reminderMinutes":[30]}""") } }
+        call(HttpMethod.POST, "/events", lessonJson("""$split,"reminderMinutes":[60]""")).andExpect { content { json("""{"reminderMinutes":[60]}""") } }
+    }
+
+    @Test
+    fun `reminder times out of range, off the 5 minute steps, doubled or more than five answer 400`() {
+        val eventId = createEvent()
+        listOf("[0]", "[4]", "[7]", "[20165]", "[-5]", "[30,30]", "[5,10,15,20,25,30]", "[null]", "[\"soon\"]").forEach { value ->
+            call(HttpMethod.POST, "/events", lessonJson(""""reminderMinutes":$value""")).andExpect { status { isBadRequest() } }
+            call(HttpMethod.PUT, "/events/$eventId", lessonJson(""""reminderMinutes":$value""")).andExpect { status { isBadRequest() } }
+        }
+        assertEquals(1, eventRepository.events.size)
+
+        call(HttpMethod.POST, "/events", lessonJson(""""reminderMinutes":[5,10,15,20,20160]""")).andExpect { status { isOk() } }
+    }
+
     // Lessons (client schema 37; supersede EVT-7)
 
     private fun lessonJson(lesson: String) =

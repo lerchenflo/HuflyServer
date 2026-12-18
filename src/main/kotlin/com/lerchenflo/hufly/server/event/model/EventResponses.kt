@@ -26,6 +26,7 @@ data class EventResponse(
     val answerHours: Int?,
     val participantOrder: List<String>,
     val participantsVisible: Boolean,
+    val reminderMinutes: List<Int>,
 )
 
 data class EventInvitationResponse(
@@ -64,6 +65,7 @@ fun Event.toEventResponse() = EventResponse(
     answerHours = answerHours,
     participantOrder = participantOrder.map { it.toHexString() },
     participantsVisible = participantsVisible,
+    reminderMinutes = reminderMinutes,
 )
 
 fun EventInvitation.toEventInvitationResponse() = EventInvitationResponse(

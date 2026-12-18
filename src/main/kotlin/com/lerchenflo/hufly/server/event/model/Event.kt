@@ -45,7 +45,11 @@ data class Event(
     val participantOrder: List<ObjectId> = emptyList(),
     /** Whether invitees see who else accepted; the client hides it, the server sends every invitation anyway. */
     val participantsVisible: Boolean = true,
+    /** Minutes before a date's start at which whoever accepted it is reminded; empty: no reminders. */
+    val reminderMinutes: List<Int> = DEFAULT_REMINDER_MINUTES,
 ) : VersionSynced
+
+val DEFAULT_REMINDER_MINUTES = listOf(120)
 
 /** The lesson fields of an [Event], all empty for a plain event. */
 data class LessonFields(

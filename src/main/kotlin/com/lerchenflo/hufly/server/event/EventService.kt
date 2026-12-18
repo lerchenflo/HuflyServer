@@ -15,6 +15,7 @@ import com.lerchenflo.hufly.server.core.sync.SyncCollection
 import com.lerchenflo.hufly.server.core.sync.VersionCounterService
 import com.lerchenflo.hufly.server.core.sync.VersionSyncResponse
 import com.lerchenflo.hufly.server.core.sync.versionSync
+import com.lerchenflo.hufly.server.event.model.DEFAULT_REMINDER_MINUTES
 import com.lerchenflo.hufly.server.event.model.Event
 import com.lerchenflo.hufly.server.event.model.EventInvitation
 import com.lerchenflo.hufly.server.event.model.EventInvitationResponse
@@ -78,6 +79,7 @@ class EventService(
         splitFrom: EventSplit? = null,
         lesson: LessonFields = LessonFields(),
         participantsVisible: Boolean = true,
+        reminderMinutes: List<Int>? = null,
     ): Event {
         accessService.requirePermission(requester, Permission.EVENT_EDIT)
         return idempotentCreate(clientId, { eventRepository.findByStableIdAndClientId(requester.stableId, it) }) {
@@ -86,7 +88,7 @@ class EventService(
             val lessonFields = validLesson(requester, lesson, keptTypeId = null)
             requireOwnUsers(requester, invitees)
             requireInvitationCap(invitees.size)
-            requireSplitSource(requester, splitFrom)
+            val splitSource = splitFrom?.let { requireSplitSource(requester, it) }
             val now = clock.millis()
             val event = saveEvent(
                 Event(
@@ -105,6 +107,7 @@ class EventService(
                     splitFromEventId = splitFrom?.eventId,
                     splitFromOccurrenceStartAt = splitFrom?.occurrenceStartAt,
                     participantsVisible = participantsVisible,
+                    reminderMinutes = reminderMinutes ?: splitSource?.reminderMinutes ?: DEFAULT_REMINDER_MINUTES,
                 ).withLesson(lessonFields)
             )
             invitees.forEach { addInvitation(requester, event, it, null) }
@@ -125,6 +128,7 @@ class EventService(
         recurrence: Recurrence? = null,
         lesson: LessonFields = LessonFields(),
         participantsVisible: Boolean = true,
+        reminderMinutes: List<Int>? = null,
     ): Event {
         val event = managedEvent(requester, eventId)
         validate(requester, startAt, endAt, horseIds)
@@ -140,6 +144,7 @@ class EventService(
                     horseIds = horseIds.distinct(),
                     recurrence = recurrence,
                     participantsVisible = participantsVisible,
+                    reminderMinutes = reminderMinutes ?: event.reminderMinutes,
                     updatedAt = clock.millis(),
                     updatedBy = requester.id,
                 ).withLesson(lessonFields)
@@ -376,12 +381,12 @@ class EventService(
         event.splitFromEventId?.let { id -> invitationRepository.findByEventIdAndDeletedFalse(id).mapTo(mutableSetOf()) { it.userId } }
             ?: emptySet()
 
-    private fun requireSplitSource(requester: User, splitFrom: EventSplit?) {
-        if (splitFrom == null) return
+    private fun requireSplitSource(requester: User, splitFrom: EventSplit): Event {
         val source = eventRepository.findById(splitFrom.eventId)
             ?.takeIf { it.stableId == requester.stableId && !it.deleted && it.recurrence != null }
             ?: throw badRequest("Unknown series to split")
         if (source.creatorUserId != requester.id && !accessService.isAdmin(requester)) throw badRequest("Not your series to split")
+        return source
     }
 
     private fun newInvitation(requester: User, event: Event, userId: ObjectId, occurrenceStartAt: Long? = null): EventInvitation {
