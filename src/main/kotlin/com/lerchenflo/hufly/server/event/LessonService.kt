@@ -1,27 +1,22 @@
 package com.lerchenflo.hufly.server.event
 
 import com.lerchenflo.hufly.server.core.Clock
-import com.lerchenflo.hufly.server.core.notification.LessonPlaceOffered
 import com.lerchenflo.hufly.server.event.model.Event
 import com.lerchenflo.hufly.server.event.model.EventInvitation
 import com.lerchenflo.hufly.server.event.model.InvitationStatus
-import com.lerchenflo.hufly.server.event.model.LessonOffer
 import com.lerchenflo.hufly.server.repository.EventInvitationRepository
 import com.lerchenflo.hufly.server.repository.EventOccurrenceAnswerRepository
 import com.lerchenflo.hufly.server.repository.EventOccurrenceRepository
 import com.lerchenflo.hufly.server.repository.EventRepository
-import com.lerchenflo.hufly.server.repository.LessonOfferRepository
 import org.bson.types.ObjectId
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
 
 /**
  * The rules of lessons ([Event.maxParticipants] set): places, the waiting list and the answer deadline, see [LessonPlacement].
- * Every change that can free or add a place runs through [movingUp]: whoever waited on a date that has not started and
- * has a place afterwards is offered it ([LessonOffer]) and pushed once, for their earliest such date. It runs under
- * the lesson's lock ([LessonLocks]), so checks inside the change see every other change of that lesson.
+ * Every change that can free or take a place runs through [movingUp], under the lesson's lock ([LessonLocks]), so
+ * checks inside the change see every other change of that lesson; [LessonPushes] tells who it concerns.
  */
 @Service
 class LessonService(
@@ -29,10 +24,9 @@ class LessonService(
     private val invitationRepository: EventInvitationRepository,
     private val occurrenceRepository: EventOccurrenceRepository,
     private val answerRepository: EventOccurrenceAnswerRepository,
-    private val offerRepository: LessonOfferRepository,
     private val locks: LessonLocks,
+    private val pushes: LessonPushes,
     private val clock: Clock,
-    private val events: ApplicationEventPublisher,
 ) {
     fun placement(event: Event) = LessonPlacement(
         event,
@@ -71,14 +65,29 @@ class LessonService(
         else -> placement(event).upcomingDates(clock.millis(), MOVE_UP_DATES)
     }
 
-    /** Runs [change] on [event] and offers places to whoever moves up on [dates] by it; one change of a lesson at a time. */
+    /**
+     * Runs [change] on [event] and pushes what it means for the places on [dates]; one change of a lesson at a time.
+     * What time alone brought since the last minute is pushed before, so [change] cannot hide it.
+     */
     fun <T> movingUp(actorUserId: ObjectId, event: Event, dates: List<Long?>, change: () -> T): T {
         if (event.maxParticipants == null) return change()
         return locks.holding(event.id, event.stableId) {
-            val before = waiting(event, dates)
-            change().also { offerMovedUp(actorUserId, event.id, before) }
+            val before = placement(event)
+            pushes.pushDue(before, dates)
+            change().also { liveLesson(event.id)?.let { pushes.pushChange(actorUserId, before, placement(it), dates) } }
         }
     }
+
+    /** Pushes what time alone brought to the [lesson]'s dates; takes the lock only if there is something. */
+    fun pushDue(lesson: UpcomingEvent) {
+        val keys = lesson.dates.map { it.key }
+        if (!pushes.isDue(LessonPlacement(lesson.event, lesson.invitations, lesson.changes, lesson.answers, clock.millis()), keys)) return
+        locks.holding(lesson.event.id, lesson.event.stableId) {
+            liveLesson(lesson.event.id)?.let { pushes.pushDue(placement(it), keys) }
+        }
+    }
+
+    private fun liveLesson(eventId: ObjectId) = eventRepository.findById(eventId)?.takeIf { !it.deleted && it.maxParticipants != null }
 
     /** Who of [userIds] has a place on [dates]; an invitation push goes only to them, waiting people are not asked yet. */
     fun withPlace(event: Event, userIds: List<ObjectId>, dates: List<Long?>): List<ObjectId> {
@@ -86,40 +95,6 @@ class LessonService(
         val placement = placement(event)
         val placed = dates.flatMapTo(mutableSetOf()) { key -> placement.seatsOn(key).orEmpty().filter { it.hasPlace }.map { it.invitation.userId } }
         return userIds.filter { it in placed }
-    }
-
-    private fun waiting(event: Event, dates: List<Long?>): Map<Long?, Set<ObjectId>> {
-        if (event.maxParticipants == null) return emptyMap()
-        val placement = placement(event)
-        return dates.associateWith { key -> placement.seatsOn(key).orEmpty().filter { it.isWaiting }.mapTo(mutableSetOf()) { it.invitation.id } }
-    }
-
-    private fun offerMovedUp(actorUserId: ObjectId, eventId: ObjectId, waitedBefore: Map<Long?, Set<ObjectId>>) {
-        if (waitedBefore.values.all { it.isEmpty() }) return
-        val event = eventRepository.findById(eventId)?.takeIf { !it.deleted && it.maxParticipants != null } ?: return
-        val placement = placement(event)
-        val now = clock.millis()
-        val movedUp = waitedBefore.flatMap { (key, waited) ->
-            if (waited.isEmpty() || !placement.isDate(key) || placement.startOf(key) <= now) return@flatMap emptyList()
-            placement.seatsOn(key).orEmpty()
-                .filter { it.invitation.id in waited && it.status == InvitationStatus.PENDING && it.hasPlace }
-                .map { it.invitation to key }
-        }
-        movedUp.forEach { (invitation, key) -> offer(invitation, key, now) }
-        movedUp.groupBy({ it.first.userId }, { it.second })
-            .map { (userId, keys) -> userId to keys.minWith(nullsFirst(naturalOrder<Long>())) }
-            .groupBy({ it.second }, { it.first })
-            .forEach { (key, userIds) -> events.publishEvent(LessonPlaceOffered(event.stableId, actorUserId, event.id, userIds, key, placement.startOf(key))) }
-    }
-
-    private fun offer(invitation: EventInvitation, key: Long?, now: Long) = retryOnDuplicate {
-        val existing = offerRepository.findByInvitationIdAndOccurrenceStartAt(invitation.id, key)
-        offerRepository.save(
-            existing?.copy(offeredAt = now) ?: LessonOffer(
-                stableId = invitation.stableId, eventId = invitation.eventId, invitationId = invitation.id,
-                userId = invitation.userId, occurrenceStartAt = key, offeredAt = now,
-            )
-        )
     }
 
     private fun conflict(reason: String) = ResponseStatusException(HttpStatus.CONFLICT, reason)

@@ -63,7 +63,7 @@ class UserServiceTest {
         com.lerchenflo.hufly.server.event.EventService(
             eventRepository, invitationRepository, occurrences, answers, userRepository, horseRepository, tagRepository, accessService,
             com.lerchenflo.hufly.server.core.sync.VersionCounterService(com.lerchenflo.hufly.server.core.sync.FakeVersionCounterStore()), clock, publisher,
-            com.lerchenflo.hufly.server.event.LessonService(eventRepository, invitationRepository, occurrences, answers, com.lerchenflo.hufly.server.repository.FakeLessonOfferRepository(), com.lerchenflo.hufly.server.event.LessonLocks(com.lerchenflo.hufly.server.repository.FakeLessonLockRepository(), clock), clock, publisher),
+            com.lerchenflo.hufly.server.testdata.testLessonService(eventRepository, invitationRepository, occurrences, answers, clock, publisher),
         )
     }
     private val userService = UserService(

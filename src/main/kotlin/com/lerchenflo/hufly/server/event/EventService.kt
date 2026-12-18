@@ -110,8 +110,9 @@ class EventService(
                     reminderMinutes = reminderMinutes ?: splitSource?.reminderMinutes ?: DEFAULT_REMINDER_MINUTES,
                 ).withLesson(lessonFields)
             )
-            invitees.forEach { addInvitation(requester, event, it, null) }
-            val fresh = lessons.withPlace(event, invitees - invitedBeforeSplit(event), lessons.datesOf(event, null))
+            val dates = lessons.datesOf(event, null)
+            lessons.movingUp(requester.id, event, dates) { invitees.forEach { addInvitation(requester, event, it, null) } }
+            val fresh = lessons.withPlace(event, invitees - invitedBeforeSplit(event), dates)
             if (fresh.isNotEmpty()) announce(EventInvited(event.stableId, requester.id, event.id, fresh, null))
             event
         }
@@ -248,7 +249,8 @@ class EventService(
             if (status != invitation.status) lessons.requireAnswerAllowed(event, invitation, invitation.occurrenceStartAt, accepted)
             saveInvitation(invitation.copy(status = status, respondedAt = now, updatedAt = now, updatedBy = requester.id))
         }
-        if (invitation.status != status) {
+        // The organiser of a lesson gets counts instead, see LessonPushes.
+        if (invitation.status != status && event.maxParticipants == null) {
             announce(InvitationAnswered(invitation.stableId, requester.id, invitation.eventId, accepted, invitation.occurrenceStartAt))
         }
         return saved

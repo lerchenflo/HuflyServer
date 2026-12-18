@@ -58,7 +58,7 @@ class EventServiceTest {
     private val service = EventService(
         eventRepository, invitationRepository, FakeEventOccurrenceRepository(), FakeEventOccurrenceAnswerRepository(),
         userRepository, horseRepository, tagRepository, accessService, versionCounterService, clock, ApplicationEventPublisher { published += it },
-        LessonService(eventRepository, invitationRepository, FakeEventOccurrenceRepository(), FakeEventOccurrenceAnswerRepository(), com.lerchenflo.hufly.server.repository.FakeLessonOfferRepository(), LessonLocks(com.lerchenflo.hufly.server.repository.FakeLessonLockRepository(), clock), clock) { published += it },
+        com.lerchenflo.hufly.server.testdata.testLessonService(eventRepository, invitationRepository, FakeEventOccurrenceRepository(), FakeEventOccurrenceAnswerRepository(), clock, { published += it }),
     )
 
     private val admin = testUser()

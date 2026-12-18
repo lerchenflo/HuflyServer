@@ -11,6 +11,7 @@ import org.bson.types.ObjectId
 /** An invitee's answer for one date of a lesson; [waitingPosition] counts from 1, null when asked, accepted or declined. */
 data class LessonSeat(val invitation: EventInvitation, val status: InvitationStatus, val waitingPosition: Int?) {
     val isWaiting get() = waitingPosition != null
+    val isAsked get() = status == InvitationStatus.PENDING && !isWaiting
     val hasPlace get() = status != InvitationStatus.DECLINED && !isWaiting
 }
 
@@ -23,7 +24,7 @@ data class LessonSeat(val invitation: EventInvitation, val status: InvitationSta
  * A date is keyed like its answers: null for a single event, else its original start. Takes the live rows of the event.
  */
 class LessonPlacement(
-    private val event: Event,
+    val event: Event,
     private val invitations: List<EventInvitation>,
     occurrences: List<EventOccurrence>,
     answers: List<EventOccurrenceAnswer>,
@@ -32,14 +33,14 @@ class LessonPlacement(
     private val changes = occurrences.associateBy { it.occurrenceStartAt }
     private val answers = answers.associateBy { it.invitationId to it.occurrenceStartAt }
 
-    /** Null for a plain event. */
-    fun seatsOn(key: Long?): List<LessonSeat>? {
+    /** Null for a plain event. [at]: who was asked at another time, with the answers of now. */
+    fun seatsOn(key: Long?, at: Long = now): List<LessonSeat>? {
         val maxParticipants = event.maxParticipants ?: return null
         val rank = event.participantOrder.withIndex().associate { (index, userId) -> userId to index }
         val ordered = participants(key).filter { it.first.userId != event.creatorUserId }
             .sortedBy { rank[it.first.userId] ?: Int.MAX_VALUE }
         val free = maxParticipants - ordered.count { it.second == InvitationStatus.ACCEPTED }
-        var toAsk = if (free > 0) free + roundsOn(key) else 0
+        var toAsk = if (free > 0) free + roundsOn(key, at) else 0
         var waiting = 0
         return ordered.map { (invitation, status) ->
             val waitingPosition = when {
@@ -63,8 +64,8 @@ class LessonPlacement(
     fun isFixed(key: Long?): Boolean = now >= deadlineOf(key)
 
     /** How many waiting people are asked on top of the free places; stays as it was right before the start. */
-    private fun roundsOn(key: Long?): Int {
-        val sinceDeadline = minOf(now, startOf(key) - 1) - deadlineOf(key)
+    private fun roundsOn(key: Long?, at: Long): Int {
+        val sinceDeadline = minOf(at, startOf(key) - 1) - deadlineOf(key)
         return if (sinceDeadline < 0) 0 else (sinceDeadline / ROUND_MILLIS).toInt() + 1
     }
 

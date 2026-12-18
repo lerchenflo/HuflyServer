@@ -2,6 +2,9 @@ package com.lerchenflo.hufly.server.event
 
 import com.lerchenflo.hufly.server.core.access.AccessService
 import com.lerchenflo.hufly.server.core.notification.EventInvited
+import com.lerchenflo.hufly.server.core.notification.InvitationAnswered
+import com.lerchenflo.hufly.server.core.notification.LessonAnswersEnding
+import com.lerchenflo.hufly.server.core.notification.LessonCounted
 import com.lerchenflo.hufly.server.core.notification.LessonPlaceOffered
 import com.lerchenflo.hufly.server.core.recurrence.Recurrence
 import com.lerchenflo.hufly.server.core.recurrence.RecurrenceFrequency
@@ -18,8 +21,7 @@ import com.lerchenflo.hufly.server.repository.FakeEventOccurrenceAnswerRepositor
 import com.lerchenflo.hufly.server.repository.FakeEventOccurrenceRepository
 import com.lerchenflo.hufly.server.repository.FakeEventRepository
 import com.lerchenflo.hufly.server.repository.FakeHorseRepository
-import com.lerchenflo.hufly.server.repository.FakeLessonLockRepository
-import com.lerchenflo.hufly.server.repository.FakeLessonOfferRepository
+import com.lerchenflo.hufly.server.repository.FakeLessonDateRepository
 import com.lerchenflo.hufly.server.repository.FakeStableRepository
 import com.lerchenflo.hufly.server.repository.FakeTagRepository
 import com.lerchenflo.hufly.server.repository.FakeUserRepository
@@ -28,11 +30,14 @@ import com.lerchenflo.hufly.server.testdata.STABLE_ID
 import com.lerchenflo.hufly.server.testdata.days
 import com.lerchenflo.hufly.server.testdata.hours
 import com.lerchenflo.hufly.server.testdata.millis
+import com.lerchenflo.hufly.server.testdata.minutes
 import com.lerchenflo.hufly.server.testdata.testHorse
+import com.lerchenflo.hufly.server.testdata.testLessonService
 import com.lerchenflo.hufly.server.testdata.testStable
 import com.lerchenflo.hufly.server.testdata.testTag
 import com.lerchenflo.hufly.server.testdata.testUser
 import com.lerchenflo.hufly.server.user.model.User
+import org.bson.types.ObjectId
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.web.server.ResponseStatusException
@@ -61,9 +66,11 @@ class EventLessonTest {
     private val answerRepository = FakeEventOccurrenceAnswerRepository()
     private val accessService = AccessService(userRepository, userRepository.accounts, stableRepository, tagRepository)
     private val versionCounterService = VersionCounterService(FakeVersionCounterStore())
-    private val offerRepository = FakeLessonOfferRepository()
+    private val dateRepository = FakeLessonDateRepository()
     private val publisher = ApplicationEventPublisher { published += it }
-    private val lessons = LessonService(eventRepository, invitationRepository, occurrenceRepository, answerRepository, offerRepository, LessonLocks(FakeLessonLockRepository(), clock), clock, publisher)
+    private val lessons = testLessonService(eventRepository, invitationRepository, occurrenceRepository, answerRepository, clock, publisher, dateRepository)
+    private val upcoming = UpcomingEvents(eventRepository, invitationRepository, occurrenceRepository, answerRepository)
+    private val deadlines = LessonDeadlines(upcoming, lessons, dateRepository, clock)
     private val eventService = EventService(
         eventRepository, invitationRepository, occurrenceRepository, answerRepository, userRepository, horseRepository, tagRepository,
         accessService, versionCounterService, clock, publisher, lessons,
@@ -119,7 +126,10 @@ class EventLessonTest {
 
     private fun offer(event: Event, by: User, user: User, key: Long? = null) = LessonPlaceOffered(STABLE_ID, by.id, event.id, listOf(user.id), key, startAt = key ?: start)
 
-    private fun offers() = offerRepository.offers.map { it.userId to it.occurrenceStartAt }
+    /** Who was noted to move up on which date. */
+    private fun offers() = dateRepository.dates.flatMap { date ->
+        date.movedUpAt.keys.map { id -> invitationRepository.findById(ObjectId(id))!!.userId to date.occurrenceStartAt }
+    }
 
     private fun invitationOf(event: Event, user: User): EventInvitation =
         invitationRepository.findByEventIdAndDeletedFalse(event.id).single { it.userId == user.id }
@@ -269,7 +279,7 @@ class EventLessonTest {
         respond(event, anna, accepted = false)
 
         assertEquals(listOf(offer(event, anna, clara)), offered())
-        assertEquals(listOf(clara.id to clock.millis()), offerRepository.offers.map { it.userId to it.offeredAt })
+        assertEquals(mapOf(invitationOf(event, clara).id.toHexString() to clock.millis()), dateRepository.dates.single().movedUpAt)
         assertEquals(InvitationStatus.ACCEPTED, respond(event, clara, accepted = true).status)
     }
 
@@ -368,6 +378,229 @@ class EventLessonTest {
 
         assertEquals(emptyList(), offered())
         assertEquals(emptyList(), offers())
+    }
+
+    // The answer deadline passes (24 hours before the start)
+
+    private val deadline = start - hours(24)
+    private val warnAt = deadline - hours(24)
+
+    private fun goTo(time: Long) = clock.advance(time - clock.millis())
+
+    /** What the minute job pushes at [time]. */
+    private fun pushedAt(time: Long, job: LessonDeadlines = deadlines): List<Any> {
+        goTo(time)
+        published.clear()
+        job.pushDue()
+        return published.toList()
+    }
+
+    private fun opened(event: Event, vararg users: User, key: Long? = null, startAt: Long = key ?: start, by: User? = null) =
+        LessonPlaceOffered(STABLE_ID, by?.id, event.id, users.map { it.id }, key, startAt, opened = true)
+
+    private fun counted(event: Event, accepted: Int, by: User? = null, key: Long? = null, startAt: Long = key ?: start) =
+        LessonCounted(STABLE_ID, by?.id, event.id, key, startAt, accepted, eventRepository.findById(event.id)!!.maxParticipants!!)
+
+    private fun counts() = published.filterIsInstance<LessonCounted>()
+
+    @Test
+    fun `a day before the deadline whoever has a place but did not answer is warned, once`() {
+        val event = lesson()
+        respond(event, anna, accepted = true)
+
+        assertEquals(emptyList(), pushedAt(warnAt - 1))
+        assertEquals(listOf<Any>(LessonAnswersEnding(STABLE_ID, event.id, listOf(ben.id), null, start)), pushedAt(warnAt))
+        assertEquals(emptyList(), pushedAt(warnAt + minutes(1)))
+    }
+
+    @Test
+    fun `no warning for someone invited or moved up less than a day before it`() {
+        val event = lesson(maxParticipants = 2, invitees = listOf(anna, ben))
+        goTo(warnAt - hours(24))
+        update(event, fields(maxParticipants = 4))
+        eventService.invite(teacher, event.id, listOf(clara.id))
+        clock.advance(1)
+        eventService.invite(teacher, event.id, listOf(dora.id))
+        val other = lesson(maxParticipants = 1, invitees = listOf(anna, ben))
+        respond(other, anna, accepted = false)
+
+        assertEquals(listOf<Any>(LessonAnswersEnding(STABLE_ID, event.id, listOf(anna.id, ben.id, clara.id), null, start)), pushedAt(warnAt))
+    }
+
+    @Test
+    fun `a warning more than an hour late is skipped`() {
+        val event = lesson()
+        assertEquals(1, pushedAt(warnAt + hours(1)).size)
+
+        eventRepository.save(event.copy(startAt = start + days(7), endAt = start + days(7) + hours(1)))
+        assertEquals(emptyList(), pushedAt(warnAt + days(7) + hours(1) + 1))
+    }
+
+    @Test
+    fun `at the deadline and every 3 hours the next one waiting hears of the free place, the organiser gets the count`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben, clara, dora))
+
+        assertEquals(listOf(opened(event, ben), counted(event, 0)), pushedAt(deadline))
+        assertEquals(emptyList(), pushedAt(deadline + hours(3) - 1))
+        assertEquals(listOf<Any>(opened(event, clara)), pushedAt(deadline + hours(3)))
+        assertEquals(emptyList(), pushedAt(deadline + hours(3) + minutes(1)))
+        assertEquals(InvitationStatus.PENDING, invitationOf(event, anna).status)
+    }
+
+    @Test
+    fun `after a downtime everyone asked by now hears of it, from the start on nobody`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben, clara, dora))
+        assertEquals(opened(event, ben, clara), pushedAt(deadline + hours(5)).first())
+
+        val missed = lesson(maxParticipants = 1, invitees = listOf(anna, ben))
+        assertEquals(emptyList(), pushedAt(start))
+        assertEquals(InvitationStatus.PENDING, invitationOf(missed, ben).status)
+    }
+
+    @Test
+    fun `a full lesson opens nothing and needs no count at the deadline`() {
+        val event = lesson(maxParticipants = 1)
+        respond(event, anna, accepted = true)
+
+        assertEquals(emptyList(), pushedAt(deadline))
+        assertEquals(emptyList(), pushedAt(deadline + hours(3)))
+    }
+
+    @Test
+    fun `each date of a series passes its own deadline, a moved one at its new time`() {
+        val event = lesson(maxParticipants = 1, recurrence = weekly, invitees = listOf(anna, ben))
+        val movedTo = second + hours(5)
+        occurrenceService.putOccurrence(teacher, event.id, second, EventOccurrenceChange(false, null, null, movedTo, movedTo + hours(1), null))
+
+        assertEquals(listOf(opened(event, ben, key = start), counted(event, 0, key = start)), pushedAt(deadline))
+        assertEquals(emptyList(), pushedAt(deadline + days(7)).filterIsInstance<LessonPlaceOffered>())
+        assertEquals(listOf(opened(event, ben, key = second, startAt = movedTo), counted(event, 0, key = second, startAt = movedTo)), pushedAt(deadline + days(7) + hours(5)))
+    }
+
+    @Test
+    fun `a lesson moved to a later start opens its places again`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben))
+        pushedAt(deadline)
+        val later = start + days(7)
+        update(event.copy(startAt = later, endAt = later + hours(1)), fields(maxParticipants = 1))
+
+        assertEquals(listOf(opened(event, ben, startAt = later), counted(event, 0, startAt = later)), pushedAt(deadline + days(7)))
+    }
+
+    @Test
+    fun `deadlines before the server went live with them stay silent, the next round pushes`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben, clara))
+        val late = lesson(maxParticipants = 2, invitees = listOf(anna, ben)).let { eventRepository.save(it.copy(startAt = start + days(1), endAt = start + days(1) + hours(1))) }
+        val live = testLessonService(
+            eventRepository, invitationRepository, occurrenceRepository, answerRepository, clock, publisher, dateRepository, liveSince = deadline + 1,
+        )
+        val job = LessonDeadlines(upcoming, live, dateRepository, clock)
+
+        assertEquals(emptyList(), pushedAt(deadline + minutes(1), job))
+        assertEquals(listOf<Any>(opened(event, clara)), pushedAt(deadline + hours(3), job))
+        assertEquals(listOf<Any>(counted(late, 0).copy(startAt = start + days(1))), pushedAt(deadline + days(1), job))
+    }
+
+    @Test
+    fun `a lesson created after its deadline invites with a push, not with an opened place`() {
+        goTo(deadline + hours(1))
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben, clara))
+
+        assertEquals(listOf(listOf(anna.id, ben.id)), published.filterIsInstance<EventInvited>().map { it.userIds })
+        assertEquals(emptyList(), pushedAt(deadline + hours(1) + minutes(1)))
+        assertEquals(listOf<Any>(opened(event, clara)), pushedAt(deadline + hours(3)))
+    }
+
+    @Test
+    fun `a decline after the deadline opens the place for the next one at once, also when the job did not run yet`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben, clara, dora))
+        goTo(deadline)
+        published.clear()
+
+        respond(event, anna, accepted = false)
+
+        assertEquals(listOf(opened(event, ben), counted(event, 0), opened(event, clara, by = anna)), published.toList())
+        assertEquals(emptyList(), pushedAt(deadline + minutes(1)))
+    }
+
+    @Test
+    fun `a full lesson given a place back asks everyone up to the current round again`() {
+        val event = lesson(maxParticipants = 1, invitees = listOf(anna, ben, clara, dora))
+        pushedAt(deadline)
+        respond(event, ben, accepted = true)
+        published.clear()
+
+        eventService.removeInvitation(teacher, invitationOf(event, ben).id)
+
+        assertEquals(listOf<Any>(opened(event, anna, clara, by = teacher)), published.filterIsInstance<LessonPlaceOffered>())
+        assertEquals(emptyList(), counts())
+    }
+
+    @Test
+    fun `nothing is noted longer than a day after the start`() {
+        lesson(maxParticipants = 1)
+        pushedAt(deadline)
+        assertEquals(1, dateRepository.dates.size)
+
+        pushedAt(start + days(1) + 1)
+        assertEquals(emptyList(), dateRepository.dates)
+    }
+
+    // What the organiser hears (instead of every answer)
+
+    @Test
+    fun `the organiser hears each time the last place is taken, not of single answers`() {
+        val event = lesson(maxParticipants = 2)
+        published.clear()
+        respond(event, anna, accepted = true)
+        assertEquals(emptyList(), counts())
+
+        respond(event, ben, accepted = true)
+        respond(event, ben, accepted = false)
+        respond(event, clara, accepted = true)
+
+        assertEquals(listOf(counted(event, 2, by = ben), counted(event, 2, by = clara)), counts())
+        assertEquals(emptyList(), published.filterIsInstance<InvitationAnswered>())
+    }
+
+    @Test
+    fun `the organiser gets the count once nobody is left to ask, and at the deadline only if it changed`() {
+        val unchanged = lesson(maxParticipants = 3, invitees = listOf(anna, ben))
+        val changed = lesson(maxParticipants = 3, invitees = listOf(anna, ben))
+        published.clear()
+        listOf(unchanged, changed).forEach { respond(it, anna, accepted = true) }
+        listOf(unchanged, changed).forEach { respond(it, ben, accepted = true) }
+        assertEquals(listOf(counted(unchanged, 2, by = ben), counted(changed, 2, by = ben)), counts())
+
+        respond(changed, ben, accepted = false)
+        assertEquals(2, counts().size)
+        assertEquals(listOf<Any>(counted(changed, 1)), pushedAt(deadline))
+    }
+
+    @Test
+    fun `after the deadline the organiser hears of every place taken or lost, but not by their own hand`() {
+        val event = lesson(maxParticipants = 3, invitees = listOf(anna, ben, clara, dora))
+        pushedAt(deadline)
+        published.clear()
+
+        respond(event, anna, accepted = true)
+        respond(event, ben, accepted = true)
+        eventService.removeInvitation(admin, invitationOf(event, ben).id)
+        eventService.removeInvitation(teacher, invitationOf(event, anna).id)
+
+        assertEquals(listOf(counted(event, 1, by = anna), counted(event, 2, by = ben), counted(event, 1, by = admin)), counts())
+    }
+
+    @Test
+    fun `a series tells the organiser per date, a plain event every answer`() {
+        val series = lesson(maxParticipants = 1, recurrence = weekly)
+        val plain = eventService.createEvent(teacher, "Ausritt", "", start, start + hours(1), listOf(blitz.id), listOf(anna.id))
+        published.clear()
+
+        answerDate(series, anna, second, accepted = true)
+        respond(plain, anna, accepted = true)
+
+        assertEquals(listOf(counted(series, 1, by = anna, key = second), InvitationAnswered(STABLE_ID, anna.id, plain.id, true, null)), published.toList())
     }
 
     // At the same moment
