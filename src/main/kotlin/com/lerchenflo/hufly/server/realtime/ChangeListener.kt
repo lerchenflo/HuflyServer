@@ -21,6 +21,7 @@ import com.lerchenflo.hufly.server.task.model.StableTask
 import com.lerchenflo.hufly.server.task.model.TaskOccurrence
 import com.lerchenflo.hufly.server.user.model.User
 import com.lerchenflo.hufly.server.user.model.UserSettings
+import com.lerchenflo.hufly.server.usergroup.model.UserGroup
 import org.springframework.data.mongodb.core.mapping.event.AbstractMongoEventListener
 import org.springframework.data.mongodb.core.mapping.event.AfterSaveEvent
 import org.springframework.stereotype.Component
@@ -49,6 +50,7 @@ class ChangeListener(private val notifier: ChangeNotifier) : AbstractMongoEventL
             is HorseLogEntry -> Triple(HintTarget.Stable(saved.stableId), "horselog", saved.id)
             is Paddock -> Triple(HintTarget.Stable(saved.stableId), "paddocks", saved.id)
             is HorseGroup -> Triple(HintTarget.Stable(saved.stableId), "horsegroups", saved.id)
+            is UserGroup -> Triple(HintTarget.Stable(saved.stableId), "usergroups", saved.id)
             is HorseConflict -> Triple(HintTarget.Stable(saved.stableId), "horseconflicts", saved.id)
             is PaddockAssignment -> Triple(HintTarget.Stable(saved.stableId), "paddockassignments", saved.id)
             is StableTask -> Triple(HintTarget.Stable(saved.stableId), "tasks", saved.id)

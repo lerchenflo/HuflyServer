@@ -350,6 +350,19 @@ class RealtimeIntegrationTest {
     }
 
     @Test
+    fun `a saved user group hints without its name or members`() {
+        val (adminId, stableId) = adminOfNewStable()
+        val member = member(testUser(stableId = stableId))
+        val session = ObjectId.get()
+        val inbox = subscribe(connect(member.id))
+
+        val status = call("POST", "/usergroups", adminId, session, """{"name":"Anfänger","userIds":["${member.id.toHexString()}"]}""")
+
+        assertEquals(200, status)
+        assertEquals(hint("usergroups", stableId, session), inbox.next())
+    }
+
+    @Test
     fun `side effects of a request carry no origin`() {
         val (adminId, stableId) = adminOfNewStable()
         val horse = horseRepository.save(testHorse(stableId = stableId))
