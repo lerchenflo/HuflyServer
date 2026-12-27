@@ -67,6 +67,15 @@ class MongoOccurrenceRepositoryTest {
     )
 
     @Test
+    fun `a date without horses stays apart from one with the series' horses`() {
+        val without = occurrenceRepository.save(occurrence(100).copy(horseIds = emptyList()))
+        val series = occurrenceRepository.save(occurrence(101))
+
+        assertEquals(emptyList(), occurrenceRepository.findByEventIdAndOccurrenceStartAt(without.eventId, key)!!.horseIds)
+        assertEquals(null, occurrenceRepository.findByEventIdAndOccurrenceStartAt(series.eventId, key)!!.horseIds)
+    }
+
+    @Test
     fun `event occurrences page by version and are unique per date`() {
         listOf(5L, 1L, 3L, 2L, 4L).forEach { occurrenceRepository.save(occurrence(it)) }
         occurrenceRepository.save(occurrence(3, stableId = OTHER_STABLE_ID))
