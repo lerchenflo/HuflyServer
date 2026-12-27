@@ -127,7 +127,7 @@ class UserSyncControllerTest {
 
     @Test
     fun `every id-timestamp sync validates each client entry`() {
-        val endpoints = listOf("/users/sync", "/tags/sync", "/horses/sync", "/foodplans/sync", "/paddocks/sync", "/horsegroups/sync", "/horseconflicts/sync")
+        val endpoints = listOf("/users/sync", "/tags/sync", "/horses/sync", "/foodplans/sync", "/paddocks/sync", "/horsegroups/sync", "/horseconflicts/sync", "/usergroups/sync")
         listOf("""[{"id":"","timeStamp":0}]""", """[{"id":"${"x".repeat(101)}","timeStamp":0}]""").forEach { body ->
             endpoints.forEach { endpoint ->
                 sync(endpoint, body).andExpect { status { isBadRequest() } }

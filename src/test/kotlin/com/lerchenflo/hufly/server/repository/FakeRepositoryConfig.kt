@@ -41,6 +41,9 @@ class FakeRepositoryConfig {
     fun fakeHorseGroupRepository() = FakeHorseGroupRepository()
 
     @Bean @Primary
+    fun fakeUserGroupRepository() = FakeUserGroupRepository()
+
+    @Bean @Primary
     fun fakeHorseConflictRepository() = FakeHorseConflictRepository()
 
     @Bean @Primary
