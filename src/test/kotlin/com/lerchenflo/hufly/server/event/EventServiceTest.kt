@@ -114,8 +114,25 @@ class EventServiceTest {
     }
 
     @Test
-    fun `event needs at least one own horse and an end after the start`() {
-        assertStatus(HttpStatus.BAD_REQUEST) { lesson(horses = emptyList()) }
+    fun `an event may have no horse, also after an edit`() {
+        val without = lesson(horses = emptyList())
+        val before = lesson()
+
+        val edited = service.updateEvent(teacher, before.id, "Stallversammlung", "", start, end, emptyList())
+
+        assertEquals(emptyList(), eventRepository.findById(without.id)!!.horseIds)
+        assertEquals(emptyList(), edited.horseIds)
+    }
+
+    @Test
+    fun `an event rejects deleted horses`() {
+        val gone = horseRepository.save(testHorse().copy(deleted = true))
+
+        assertStatus(HttpStatus.BAD_REQUEST) { lesson(horses = listOf(blitz.id, gone.id)) }
+    }
+
+    @Test
+    fun `event takes only own horses and needs an end after the start`() {
         assertStatus(HttpStatus.BAD_REQUEST) { lesson(horses = listOf(testHorse(stableId = OTHER_STABLE_ID).also { horseRepository.save(it) }.id)) }
         assertStatus(HttpStatus.BAD_REQUEST) { service.createEvent(teacher, "X", "", start, start.minusSeconds(1), listOf(blitz.id), emptyList()) }
     }

@@ -183,12 +183,22 @@ class EventSeriesServiceTest {
             change(endAt = second),
             change(startAt = second, endAt = second),
             change(startAt = second, endAt = 32_503_680_000_001),
-            change(horseIds = emptyList()),
             change(horseIds = listOf(foreignHorse.id)),
             change(horseIds = List(51) { blitz.id }),
         )
 
         invalid.forEach { assertStatus(HttpStatus.BAD_REQUEST) { service.putOccurrence(teacher, event.id, second, it) } }
+    }
+
+    @Test
+    fun `a date without horses differs from one with the series' horses`() {
+        val event = series()
+
+        service.putOccurrence(teacher, event.id, second, change(horseIds = emptyList()))
+        service.putOccurrence(teacher, event.id, third, change(title = "Dressur"))
+
+        val stored = occurrenceRepository.occurrences.associate { it.occurrenceStartAt to it.horseIds }
+        assertEquals(mapOf(second to emptyList(), third to null), stored)
     }
 
     // Per-date answers

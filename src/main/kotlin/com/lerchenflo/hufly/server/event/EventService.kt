@@ -424,9 +424,8 @@ class EventService(
 
     private fun validate(requester: User, startAt: Long, endAt: Long, horseIds: List<ObjectId>) {
         if (endAt < startAt) throw badRequest("End before start")
-        val horsesOk = horseIds.isNotEmpty() &&
-            horseIds.all { id -> horseRepository.findById(id)?.let { it.stableId == requester.stableId && !it.deleted } == true }
-        if (!horsesOk) throw badRequest("An event needs at least one horse of the stable (EVT-5)")
+        val horsesOk = horseIds.all { id -> horseRepository.findById(id)?.let { it.stableId == requester.stableId && !it.deleted } == true }
+        if (!horsesOk) throw badRequest("Unknown horse")
     }
 
     /** An event keeps its Terminart when the tag was deleted since; a newly picked one must be live. */

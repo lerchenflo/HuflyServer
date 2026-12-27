@@ -141,10 +141,10 @@ class EventOccurrenceService(
             if (change.endAt <= change.startAt) throw badRequest("End must be after start")
         }
         change.horseIds?.let { horseIds ->
-            val valid = horseIds.isNotEmpty() && horseIds.size <= MAX_HORSES && horseIds.all { id ->
+            val valid = horseIds.size <= MAX_HORSES && horseIds.all { id ->
                 horseRepository.findById(id)?.let { it.stableId == requester.stableId && !it.deleted } == true
             }
-            if (!valid) throw badRequest("A date needs 1 to $MAX_HORSES horses of the stable")
+            if (!valid) throw badRequest("A date takes up to $MAX_HORSES horses of the stable")
         }
     }
 

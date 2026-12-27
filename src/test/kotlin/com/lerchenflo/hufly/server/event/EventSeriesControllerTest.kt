@@ -132,6 +132,24 @@ class EventSeriesControllerTest {
     }
 
     @Test
+    fun `sync tells a date without horses from one with the series' horses`() {
+        val eventId = createSeries()
+
+        call(HttpMethod.PUT, "/events/$eventId/occurrences/$second", occurrenceJson(horseIds = "[]")).andExpect {
+            status { isOk() }
+            content { string(org.hamcrest.Matchers.containsString("\"horseIds\":[]")) }
+        }
+        call(HttpMethod.GET, "/eventoccurrences/sync?since=0", userId = anna.id).andExpect {
+            content { string(org.hamcrest.Matchers.containsString("\"horseIds\":[]")) }
+        }
+
+        call(HttpMethod.PUT, "/events/$eventId/occurrences/$second", occurrenceJson()).andExpect { status { isOk() } }
+        call(HttpMethod.GET, "/eventoccurrences/sync?since=0", userId = anna.id).andExpect {
+            content { string(org.hamcrest.Matchers.containsString("\"horseIds\":null")) }
+        }
+    }
+
+    @Test
     fun `invalid date changes answer 400`() {
         val eventId = createSeries()
         val tooManyHorses = List(51) { "\"${blitz.id.toHexString()}\"" }.joinToString(",", "[", "]")
