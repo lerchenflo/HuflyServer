@@ -1,6 +1,6 @@
 # Security audit
 
-Latest full scan: 2026-12-10, all endpoints, the socket and the auth setup (checklist: `spring-endpoint-security-check`). Rerun after bigger changes and update this file.
+Latest full scan: 2026-12-10, all endpoints, the socket and the auth setup (checklist: `spring-endpoint-security-check`). `/usergroups` checked separately on 2026-12-27. Rerun after bigger changes and update this file.
 
 Identity column found by script (first statements of each handler); target checks verified per service by reading the loaders and validators, sampled, not line by line per route.
 
@@ -79,6 +79,10 @@ Identity column found by script (first statements of each handler); target check
 | PUT /horsegroups/{groupId} | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + role/permission checks | secure |
 | DELETE /horsegroups/{groupId} | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + role/permission checks | secure |
 | POST /horsegroups/sync | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + role/permission checks | secure |
+| POST /usergroups | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + EVENT_EDIT check in UserGroupService | secure |
+| PUT /usergroups/{groupId} | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + EVENT_EDIT check in UserGroupService | secure |
+| DELETE /usergroups/{groupId} | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + EVENT_EDIT check in UserGroupService | secure |
+| POST /usergroups/sync | requireAuth() -> membership (X-Stable-Id) | own stable only, empty without EVENT_EDIT | secure |
 | POST /horseconflicts | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + role/permission checks | secure |
 | PUT /horseconflicts/{conflictId} | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + role/permission checks | secure |
 | DELETE /horseconflicts/{conflictId} | requireAuth() -> membership (X-Stable-Id) | stable-scoped loaders + role/permission checks | secure |
@@ -133,5 +137,7 @@ Identity column found by script (first statements of each handler); target check
 | F2 | LOW, fixed 2026-12-10 | application.properties:12 `spring.web.error.include-message=always` | Unhandled exceptions (500) put their raw message into the response body (library/Mongo texts such as duplicate-key details, confirmed by `ErrorBodyTest`); handled 4xx use server-written reasons | Fixed: `core/SafeErrorAttributes` answers 5xx from unhandled exceptions with "Internal Server Error"; `ResponseStatusException` reasons stay |
 | F3 | MEDIUM (known, TODO.md) | SecurityConfig / edge | No general rate limit for unauthenticated requests or per user API calls (only logins, registrations, invite codes, picture uploads) | Per-IP limiter ahead of the auth filter or at the reverse proxy |
 | F4 | LOW (known, TODO.md) | client-enforced `mustChangePassword` | Admin/operator know a generated password until the user changes it | Server-side enforcement if needed |
+| F5 | LOW | UserGroupService.kt `updateGroup` / `removeMember` | A group saved in the same moment a member is removed can keep that member's id (check, then save). Only the id of an anonymised row, seen by EVENT_EDIT holders; the next edit drops it | Accept, or an atomic `$pull` after the membership is erased |
+| F6 | NOTE | ChangeListener.kt `usergroups` | The change hint goes to every member, so members without EVENT_EDIT can tell that some group changed, not which or what | Accept (decided with the contract), or a hint target by permission |
 
 Checked and fine: every non-public route starts with requireAuth()/requireOperator(); JWT signature, expiry and `type` claim verified, refresh tokens never accepted as access tokens; all version and IdTimeStamp syncs filter by the requester's stableId; id loaders check stableId (horses, notes, invitations, join requests (atomic resolvePending with stableId), absences, tasks); ids in bodies (assignees, horses, owner, co-riders, food plans, tags, role tags) checked against the stable; responses never carry password hashes or tokens; picture files named by enum + ObjectId; settings capped at 100 entries, 100/5000 chars; operator API JSON only (CSRF), XSS-safe page; STOMP receive-only; public /public/stats answers three totals, cached 5 min.

@@ -924,6 +924,24 @@ ol.qs li.done input[type=text] { text-decoration: line-through; color: var(--mut
    "pkg": "horse",
    "x": 1133,
    "y": 302
+  },
+  {
+   "fields": [
+    "id: ObjectId",
+    "stableId: ObjectId",
+    "name: String",
+    "userIds: List\u003cObjectId>",
+    "updatedAt: Long (epoch ms)",
+    "updatedBy: ObjectId",
+    "deleted: Boolean"
+   ],
+   "id": "usergroup",
+   "kind": "class",
+   "name": "UserGroup",
+   "note": "Named list of members, a shortcut when inviting to events. Shared by the stable, visible to the admin and EVENT_EDIT holders only. Events store the invited people, never the group.",
+   "pkg": "usergroup",
+   "x": 1780,
+   "y": 1000
   }
  ],
  "packages": [
@@ -940,7 +958,8 @@ ol.qs li.done input[type=text] { text-decoration: line-through; color: var(--mut
   "absence",
   "notification",
   "authentication",
-  "account"
+  "account",
+  "usergroup"
  ],
  "questions": [
   {
@@ -1478,6 +1497,15 @@ ol.qs li.done input[type=text] { text-decoration: line-through; color: var(--mut
    "label": "paddock rules",
    "to": "paddockrules",
    "toCard": "0..1"
+  },
+  {
+   "from": "usergroup",
+   "fromCard": "*",
+   "id": "r_usergroup_members",
+   "kind": "assoc",
+   "label": "members",
+   "to": "user",
+   "toCard": "0..500"
   }
  ]
 }

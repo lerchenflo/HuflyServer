@@ -1,5 +1,5 @@
 # User groups ("Gruppen") - Plan
-Status: in progress · Date: 2026-12-27
+Status: done · Date: 2026-12-27
 
 ## Goal
 Named lists of members. Whoever creates events taps a group in the invite sheet and all its members are selected. Requested by the client session, which reported decisions 1-3; the user confirmed them with the plan.
@@ -60,7 +60,7 @@ Additive: new routes, new collection, nothing to migrate. Released apps ignore u
 2. [x] Routes and sync - `UserGroupController.kt`, `UserGroupResponse.kt`, `FakeRepositoryConfig.kt`, `UserGroupControllerTest.kt`, `UserSyncControllerTest.kt` - MockMvc tests incl. sync without the right
 3. [x] Member and stable removal - `UserService.kt`, `StableDeletionService.kt` and their two tests - risk: shared deletion path, whole suite must stay green
 4. [x] Change hint - `ChangeListener.kt`, `RealtimeIntegrationTest.kt`
-5. [ ] Endpoint security check, docs - `CLAUDE.md`, `docs/domain-model.html`, `SECURITY_AUDIT.md`; then send the built contract to the client session
+5. [x] Endpoint security check, docs - `CLAUDE.md`, `docs/domain-model.html`, `SECURITY_AUDIT.md`; then send the built contract to the client session
 
 Rollback of every step: revert its commit; no data changes.
 
