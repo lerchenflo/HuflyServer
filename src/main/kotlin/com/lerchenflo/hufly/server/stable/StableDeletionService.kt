@@ -45,6 +45,7 @@ class StableDeletionService(
     private val sentEventReminderRepository: SentEventReminderRepository,
     private val lessonDateRepository: LessonDateRepository,
     private val lessonLockRepository: LessonLockRepository,
+    private val userGroupRepository: UserGroupRepository,
     private val pictureStore: PictureStore,
     private val accountRepository: AccountRepository,
     private val clock: Clock,
@@ -72,7 +73,7 @@ class StableDeletionService(
             eventOccurrenceAnswerRepository::deleteByStableId, taskRepository::deleteByStableId,
             taskOccurrenceRepository::deleteByStableId, noteRepository::deleteByStableId, absenceRepository::deleteByStableId,
             sentReminderRepository::deleteByStableId, sentEventReminderRepository::deleteByStableId, lessonDateRepository::deleteByStableId,
-            lessonLockRepository::deleteByStableId,
+            lessonLockRepository::deleteByStableId, userGroupRepository::deleteByStableId,
         ).forEach { val _ = it(stableId) }
         members.map { it.accountId }.distinct().forEach { restampCreatingMembership(it, accountRepository, userRepository, clock.millis()) }
         stableRepository.deleteById(stableId)

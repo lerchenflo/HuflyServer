@@ -31,6 +31,7 @@ import com.lerchenflo.hufly.server.repository.UserSettingsRepository
 import com.lerchenflo.hufly.server.stable.StableDeletionService
 import com.lerchenflo.hufly.server.tag.model.TagType
 import com.lerchenflo.hufly.server.user.model.User
+import com.lerchenflo.hufly.server.usergroup.UserGroupService
 import org.bson.types.ObjectId
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
@@ -58,6 +59,7 @@ class UserService(
     private val clock: Clock,
     private val pictureUploadLimiter: PictureUploadLimiter,
     private val eventService: EventService,
+    private val userGroupService: UserGroupService,
 ) {
     data class CreatedUser(val user: User, val generatedPassword: String)
 
@@ -212,6 +214,7 @@ class UserService(
         }
         absenceService.removeUser(target.id, actorId)
         eventService.removeMember(target.id, actorId)
+        userGroupService.removeMember(target, actorId)
         pictureStore.delete(PictureKind.USER, target.id)
         digestItemRepository.deleteByUserIdAndStableId(target.accountId, target.stableId)
         restampCreatingMembership(target.accountId, accountRepository, userRepository, now)

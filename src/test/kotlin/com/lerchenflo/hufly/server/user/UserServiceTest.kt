@@ -47,12 +47,13 @@ class UserServiceTest {
     private val userSettingsRepository = com.lerchenflo.hufly.server.repository.FakeUserSettingsRepository()
     private val digestItemRepository = com.lerchenflo.hufly.server.repository.FakeDigestItemRepository()
     private val joinRequestRepository = com.lerchenflo.hufly.server.repository.FakeJoinRequestRepository()
+    private val userGroupRepository = com.lerchenflo.hufly.server.repository.FakeUserGroupRepository()
     private val stableDeletionService = com.lerchenflo.hufly.server.stable.StableDeletionService(
         stableRepository, userRepository, joinRequestRepository, digestItemRepository, horseRepository, tagRepository,
         com.lerchenflo.hufly.server.repository.FakeFoodPlanRepository(), com.lerchenflo.hufly.server.repository.FakeHorseLogRepository(), com.lerchenflo.hufly.server.repository.FakePaddockRepository(), com.lerchenflo.hufly.server.repository.FakeHorseGroupRepository(),
         com.lerchenflo.hufly.server.repository.FakeHorseConflictRepository(), com.lerchenflo.hufly.server.repository.FakePaddockAssignmentRepository(), com.lerchenflo.hufly.server.repository.FakeEventRepository(),
         com.lerchenflo.hufly.server.repository.FakeEventInvitationRepository(), com.lerchenflo.hufly.server.repository.FakeEventOccurrenceRepository(), com.lerchenflo.hufly.server.repository.FakeEventOccurrenceAnswerRepository(),
-        com.lerchenflo.hufly.server.repository.FakeTaskRepository(), com.lerchenflo.hufly.server.repository.FakeTaskOccurrenceRepository(), com.lerchenflo.hufly.server.repository.FakeNoteRepository(), absenceRepository, com.lerchenflo.hufly.server.repository.FakeSentReminderRepository(), com.lerchenflo.hufly.server.repository.FakeSentEventReminderRepository(), com.lerchenflo.hufly.server.repository.FakeLessonDateRepository(), com.lerchenflo.hufly.server.repository.FakeLessonLockRepository(), pictureStore, userRepository.accounts, clock,
+        com.lerchenflo.hufly.server.repository.FakeTaskRepository(), com.lerchenflo.hufly.server.repository.FakeTaskOccurrenceRepository(), com.lerchenflo.hufly.server.repository.FakeNoteRepository(), absenceRepository, com.lerchenflo.hufly.server.repository.FakeSentReminderRepository(), com.lerchenflo.hufly.server.repository.FakeSentEventReminderRepository(), com.lerchenflo.hufly.server.repository.FakeLessonDateRepository(), com.lerchenflo.hufly.server.repository.FakeLessonLockRepository(), userGroupRepository, pictureStore, userRepository.accounts, clock,
     )
     private val eventRepository = com.lerchenflo.hufly.server.repository.FakeEventRepository()
     private val invitationRepository = com.lerchenflo.hufly.server.repository.FakeEventInvitationRepository()
@@ -70,6 +71,7 @@ class UserServiceTest {
         userRepository, userRepository.accounts, joinRequestRepository, stableRepository, stableDeletionService, tagRepository, refreshTokenRepository, horseRepository, userSettingsRepository, digestItemRepository,
         absenceService, pictureStore, accessService, hashEncoder, clock,
         com.lerchenflo.hufly.server.core.picture.PictureUploadLimiter(4, clock), eventService,
+        com.lerchenflo.hufly.server.usergroup.UserGroupService(userGroupRepository, userRepository, accessService, clock),
     )
 
     private val admin = testUser(email = "admin@hufly.test")
@@ -644,6 +646,47 @@ class UserServiceTest {
         assertEquals(clock.millis(), stored.updatedAt)
         assertEquals(admin.id, stored.updatedBy)
         assertEquals(untouched, horseRepository.findById(untouched.id))
+    }
+
+    private fun userGroup(vararg userIds: ObjectId, stableId: ObjectId = STABLE_ID) = userGroupRepository.save(
+        com.lerchenflo.hufly.server.usergroup.model.UserGroup(
+            stableId = stableId, name = "Anfänger", userIds = userIds.toList(), updatedAt = 0L, updatedBy = admin.id,
+        )
+    )
+
+    private fun groupMembers(groupId: ObjectId) = userGroupRepository.findById(groupId)!!.userIds
+
+    @Test
+    fun `a removed member drops out of the user groups`() {
+        val group = userGroup(rider.id, admin.id)
+
+        userService.deleteUser(admin, rider.id)
+
+        val stored = userGroupRepository.findById(group.id)!!
+        assertEquals(listOf(admin.id), stored.userIds)
+        assertEquals(clock.millis() to admin.id, stored.updatedAt to stored.updatedBy)
+    }
+
+    @Test
+    fun `a leaving member drops out of the user groups of that stable only`() {
+        val elsewhere = userRepository.save(testUser(email = "rider@hufly.test", stableId = OTHER_STABLE_ID).copy(accountId = rider.accountId))
+        val left = userGroup(rider.id)
+        val other = userGroup(elsewhere.id, stableId = OTHER_STABLE_ID)
+
+        userService.leaveStable(rider)
+
+        assertEquals(emptyList(), groupMembers(left.id))
+        assertEquals(listOf(elsewhere.id), groupMembers(other.id))
+    }
+
+    @Test
+    fun `deleting the own account drops the member out of the user groups of every stable`() {
+        val elsewhere = userRepository.save(testUser(email = "rider@hufly.test", stableId = OTHER_STABLE_ID).copy(accountId = rider.accountId))
+        val groups = listOf(userGroup(rider.id), userGroup(elsewhere.id, stableId = OTHER_STABLE_ID))
+
+        userService.deleteOwnAccount(login(rider.id), "OldSecret1")
+
+        groups.forEach { assertEquals(emptyList(), groupMembers(it.id)) }
     }
 
     @Test

@@ -58,7 +58,7 @@ Additive: new routes, new collection, nothing to migrate. Released apps ignore u
 ## Steps
 1. [x] Entity, repository, service - `UserGroup.kt`, `UserGroupRepository.kt`, `UserGroupService.kt`, `FakeUserGroupRepository.kt`, `UserGroupServiceTest.kt` - unit tests - low risk, nothing calls it yet
 2. [x] Routes and sync - `UserGroupController.kt`, `UserGroupResponse.kt`, `FakeRepositoryConfig.kt`, `UserGroupControllerTest.kt`, `UserSyncControllerTest.kt` - MockMvc tests incl. sync without the right
-3. [ ] Member and stable removal - `UserService.kt`, `StableDeletionService.kt` and their two tests - risk: shared deletion path, whole suite must stay green
+3. [x] Member and stable removal - `UserService.kt`, `StableDeletionService.kt` and their two tests - risk: shared deletion path, whole suite must stay green
 4. [ ] Change hint - `ChangeListener.kt`, `RealtimeIntegrationTest.kt`
 5. [ ] Endpoint security check, docs - `CLAUDE.md`, `docs/domain-model.html`, `SECURITY_AUDIT.md`; then send the built contract to the client session
 
