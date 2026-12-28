@@ -95,7 +95,7 @@ class SecurityConfig(
             auth
                 .requestMatchers("/auth/**").permitAll()
                 // Public sales website from resources/static; /index.html only via the forward from "/", else 301 to "/"
-                .requestMatchers("/", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html", "/assets/**", "/favicon.svg").permitAll()
+                .requestMatchers("/", "/support.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html", "/assets/**", "/favicon.svg").permitAll()
                 .requestMatchers("/robots.txt", "/sitemap.xml").permitAll()
                 // Three totals over all stables for the homepage band, nothing per stable or person
                 .requestMatchers(HttpMethod.GET, "/public/stats").permitAll()

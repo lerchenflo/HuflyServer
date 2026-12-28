@@ -74,7 +74,7 @@ class PublicWebsiteTest {
 
     @Test
     fun `pages show the configured contact email instead of a placeholder`() {
-        for (page in listOf("/", "/konto-loeschen.html", "/impressum.html", "/datenschutz.html")) {
+        for (page in listOf("/", "/support.html", "/konto-loeschen.html", "/impressum.html", "/datenschutz.html")) {
             mockMvc.page(page).andExpect {
                 status { isOk() }
                 if (page != "/") content { string(containsString("mailto:test-contact@example.org")) }
@@ -86,8 +86,21 @@ class PublicWebsiteTest {
     }
 
     @Test
+    fun `support page offers the contact in German and English and answers common questions`() {
+        mockMvc.get("/support.html").andExpect {
+            status { isOk() }
+            content { contentTypeCompatibleWith(MediaType.TEXT_HTML) }
+            content { string(containsString("""<a href="mailto:test-contact@example.org?subject=Hufly%20Support">test-contact@example.org</a>""")) }
+            content { string(containsString("""<p lang="en">""")) }
+            for (topic in listOf("Passwort vergessen", "Einladungscode", "Benachrichtigungen", "ohne Netz", "Stall verlassen", "/konto-loeschen.html")) {
+                content { string(containsString(topic)) }
+            }
+        }
+    }
+
+    @Test
     fun `pages lead to self-signup instead of a demo request`() {
-        for (page in listOf("/", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
+        for (page in listOf("/", "/support.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
             mockMvc.page(page).andExpect {
                 content { string(not(containsString("Demo anfragen"))) }
                 content { string(containsString("#loslegen\">Loslegen</a>")) }
@@ -101,7 +114,7 @@ class PublicWebsiteTest {
 
     @Test
     fun `every page has the theme toggle`() {
-        for (page in listOf("/", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
+        for (page in listOf("/", "/support.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
             mockMvc.page(page).andExpect {
                 content { string(containsString("""src="/assets/theme.js"""")) }
                 content { string(containsString("""class="theme-toggle"""")) }
