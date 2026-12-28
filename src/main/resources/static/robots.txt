@@ -1,5 +1,5 @@
 # Allowlist: only the public website and what it needs to render. Everything else is the app's API.
-# konto-loeschen.html stays crawlable so search engines can read its noindex tag.
+# impressum, datenschutz and konto-loeschen stay crawlable so search engines can read their noindex tag.
 # The sitemap must be allowed too: Google respects robots.txt when fetching it.
 User-agent: *
 Allow: /$

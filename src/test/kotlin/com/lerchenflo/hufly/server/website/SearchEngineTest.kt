@@ -34,9 +34,10 @@ class SearchEngineTest {
     private val indexedPages = mapOf(
         "/" to "$SITE/",
         "/support.html" to "$SITE/support.html",
-        "/impressum.html" to "$SITE/impressum.html",
-        "/datenschutz.html" to "$SITE/datenschutz.html",
     )
+
+    /** Reachable and crawlable, but noise in search results. */
+    private val hiddenPages = listOf("/impressum.html", "/datenschutz.html", "/konto-loeschen.html").associateWith { "$SITE$it" }
 
     @Test
     fun `robots txt is public and allows only the website and the sitemap`() {
@@ -53,20 +54,19 @@ class SearchEngineTest {
     }
 
     @Test
-    fun `sitemap lists the indexed pages by their canonical address`() {
+    fun `sitemap lists only the indexed pages by their canonical address`() {
         mockMvc.get("/sitemap.xml").andExpect {
             status { isOk() }
             content { contentTypeCompatibleWith(MediaType.APPLICATION_XML) }
             content { string(containsString("""xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"""")) }
             for (canonical in indexedPages.values) content { string(containsString("<loc>$canonical</loc>")) }
-            content { string(not(containsString("konto-loeschen"))) }
+            for (hidden in hiddenPages.values) content { string(not(containsString(hidden))) }
         }
     }
 
     @Test
     fun `every page names its one canonical address`() {
-        val canonicals = indexedPages + ("/konto-loeschen.html" to "$SITE/konto-loeschen.html")
-        for ((path, canonical) in canonicals) {
+        for ((path, canonical) in indexedPages + hiddenPages) {
             mockMvc.page(path).andExpect {
                 status { isOk() }
                 content { string(containsString("""<link rel="canonical" href="$canonical">""")) }
@@ -75,9 +75,9 @@ class SearchEngineTest {
     }
 
     @Test
-    fun `the account deletion page stays out of the index`() {
-        mockMvc.get("/konto-loeschen.html").andExpect {
-            content { string(containsString("""<meta name="robots" content="noindex">""")) }
+    fun `only the start and support page are indexed`() {
+        for (path in hiddenPages.keys) {
+            mockMvc.get(path).andExpect { content { string(containsString("""<meta name="robots" content="noindex">""")) } }
         }
         for (path in indexedPages.keys) mockMvc.page(path).andExpect { content { string(not(containsString("noindex"))) } }
     }
