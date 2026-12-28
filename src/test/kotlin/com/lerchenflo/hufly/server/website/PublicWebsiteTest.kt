@@ -99,6 +99,13 @@ class PublicWebsiteTest {
     }
 
     @Test
+    fun `every page links to the support page`() {
+        for (page in listOf("/", "/support.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
+            mockMvc.page(page).andExpect { content { string(containsString("""<a href="/support.html">Support</a>""")) } }
+        }
+    }
+
+    @Test
     fun `pages lead to self-signup instead of a demo request`() {
         for (page in listOf("/", "/support.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html")) {
             mockMvc.page(page).andExpect {
