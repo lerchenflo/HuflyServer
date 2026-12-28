@@ -31,13 +31,10 @@ class SearchEngineTest {
 
     @Autowired lateinit var mockMvc: MockMvc
 
-    private val indexedPages = mapOf(
-        "/" to "$SITE/",
-        "/support.html" to "$SITE/support.html",
-    )
+    private val indexedPages = mapOf("/" to "$SITE/")
 
     /** Reachable and crawlable, but noise in search results. */
-    private val hiddenPages = listOf("/impressum.html", "/datenschutz.html", "/konto-loeschen.html").associateWith { "$SITE$it" }
+    private val hiddenPages = listOf("/support.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html").associateWith { "$SITE$it" }
 
     @Test
     fun `robots txt is public and allows only the website and the sitemap`() {
@@ -75,7 +72,7 @@ class SearchEngineTest {
     }
 
     @Test
-    fun `only the start and support page are indexed`() {
+    fun `only the start page is indexed`() {
         for (path in hiddenPages.keys) {
             mockMvc.get(path).andExpect { content { string(containsString("""<meta name="robots" content="noindex">""")) } }
         }
