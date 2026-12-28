@@ -33,6 +33,7 @@ class SearchEngineTest {
 
     private val indexedPages = mapOf(
         "/" to "$SITE/",
+        "/support.html" to "$SITE/support.html",
         "/impressum.html" to "$SITE/impressum.html",
         "/datenschutz.html" to "$SITE/datenschutz.html",
     )
@@ -43,7 +44,7 @@ class SearchEngineTest {
             status { isOk() }
             content { contentTypeCompatibleWith(MediaType.TEXT_PLAIN) }
             content { string(containsString("User-agent: *")) }
-            for (allowed in listOf("/$", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html", "/assets/", "/favicon.svg", "/sitemap.xml")) {
+            for (allowed in listOf("/$", "/support.html", "/impressum.html", "/datenschutz.html", "/konto-loeschen.html", "/assets/", "/favicon.svg", "/sitemap.xml")) {
                 content { string(containsString("Allow: $allowed\n")) }
             }
             content { string(containsString("Disallow: /\n")) }

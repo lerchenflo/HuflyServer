@@ -3,6 +3,7 @@
 # The sitemap must be allowed too: Google respects robots.txt when fetching it.
 User-agent: *
 Allow: /$
+Allow: /support.html
 Allow: /impressum.html
 Allow: /datenschutz.html
 Allow: /konto-loeschen.html
