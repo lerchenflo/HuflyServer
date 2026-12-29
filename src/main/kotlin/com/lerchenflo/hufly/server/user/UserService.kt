@@ -275,7 +275,8 @@ class UserService(
     }
 
     /**
-     * The member edits the own profile; email and name also change the login, the phone number only this membership.
+     * The member edits the own profile. The email also changes the login and its copies in the person's other stables,
+     * the name the login and this membership, the phone number only this membership.
      * Keywords: edit, update, profile, own, email, name, phone, login
      */
     fun updateMe(requester: User, email: String, displayName: String, phoneNumber: String?): User {
@@ -284,6 +285,9 @@ class UserService(
             if (normalizedEmail != account.email || displayName != account.displayName) {
                 saveAccount(account.copy(email = normalizedEmail, displayName = displayName, updatedAt = clock.millis()))
             }
+        }
+        accessService.memberships(requester.accountId).filter { it.id != requester.id && it.email != normalizedEmail }.forEach {
+            userRepository.save(it.copy(email = normalizedEmail, updatedAt = clock.millis(), updatedBy = it.id))
         }
         return userRepository.save(
             requester.copy(

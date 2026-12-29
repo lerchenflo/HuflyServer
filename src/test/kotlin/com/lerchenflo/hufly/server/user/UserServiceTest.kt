@@ -447,6 +447,43 @@ class UserServiceTest {
     }
 
     @Test
+    fun `an own email change reaches every stable of the login, so saving in another one keeps it`() {
+        val elsewhere = userRepository.save(testUser(email = "rider@hufly.test", stableId = OTHER_STABLE_ID).copy(accountId = rider.accountId, updatedAt = 0))
+
+        userService.updateMe(rider, "rider2@hufly.test", "Reiterin", null)
+
+        val copy = stored(elsewhere.id)
+        assertEquals("rider2@hufly.test", copy.email)
+        assertTrue(copy.updatedAt > 0, "the other stable syncs the new email")
+        assertEquals(elsewhere.id, copy.updatedBy)
+
+        userService.updateMe(copy, copy.email, "Reiterin", "+43 5")
+        assertEquals("rider2@hufly.test", login(rider.accountId).email)
+        assertEquals("rider2@hufly.test", stored(rider.id).email)
+    }
+
+    @Test
+    fun `an own name change stays in its stable and does not touch the others`() {
+        val elsewhere = userRepository.save(testUser(email = "rider@hufly.test", stableId = OTHER_STABLE_ID).copy(accountId = rider.accountId))
+
+        userService.updateMe(rider, "rider@hufly.test", "Reiterin", null)
+
+        assertEquals(elsewhere, stored(elsewhere.id))
+    }
+
+    @Test
+    fun `an own email change leaves left stables and other people alone`() {
+        val left = userRepository.save(
+            testUser(email = "deleted-1@deleted.invalid", stableId = OTHER_STABLE_ID).copy(accountId = rider.accountId, deleted = true)
+        )
+
+        userService.updateMe(rider, "rider2@hufly.test", "Reiterin", null)
+
+        assertEquals(left, stored(left.id))
+        assertEquals("admin@hufly.test", stored(admin.id).email)
+    }
+
+    @Test
     fun `erased addresses cannot be taken`() {
         assertStatus(HttpStatus.BAD_REQUEST) { userService.updateMe(rider, "deleted-1@deleted.invalid", "X", null) }
         assertStatus(HttpStatus.BAD_REQUEST) { userService.createUser(admin, "deleted-2@deleted.invalid", "X", null, emptyList()) }
