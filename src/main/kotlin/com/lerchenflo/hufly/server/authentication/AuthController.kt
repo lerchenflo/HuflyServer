@@ -7,7 +7,6 @@ import com.lerchenflo.hufly.server.core.security.requireAuth
 import com.lerchenflo.hufly.server.core.security.requireNewPassword
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
@@ -41,7 +40,7 @@ class AuthController(
     }
 
     data class RegisterRequest(
-        @field:NotBlank @field:Email @field:Size(max = 254) val email: String,
+        @field:NotBlank val email: String,
         @field:Size(min = 8, max = 200) val password: String,
         @field:NotBlank @field:Size(max = 100) val displayName: String,
         @field:Size(max = 100) val deviceName: String? = null,
@@ -70,9 +69,14 @@ class AuthController(
         return tokens
     }
 
+    /**
+     * Creates a login without a stable and answers its token pair; refused emails and passwords do not count as attempts.
+     * Keywords: register, signup, create, account, login, email, password
+     */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     fun register(@Valid @RequestBody request: RegisterRequest, servletRequest: HttpServletRequest): AuthService.TokenPair {
+        requireNewEmail(request.email)
         requireNewPassword(request.password)
         loginGuard.registration(servletRequest.remoteAddr)
         return authService.register(request.email, request.password, request.displayName, request.device())

@@ -1,5 +1,6 @@
 package com.lerchenflo.hufly.server.operator
 
+import com.lerchenflo.hufly.server.authentication.requireNewEmail
 import com.lerchenflo.hufly.server.core.Clock
 import com.lerchenflo.hufly.server.core.badRequest
 import com.lerchenflo.hufly.server.core.logging.LogUser
@@ -16,7 +17,6 @@ import com.lerchenflo.hufly.server.stable.StableDeletionService
 import com.lerchenflo.hufly.server.stable.StableOnboardingService
 import com.lerchenflo.hufly.server.stable.model.SubscriptionStatus
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
@@ -58,7 +58,7 @@ class OperatorController(
 
     data class CreateStableRequest(
         @field:NotBlank @field:Size(max = 100) val stableName: String,
-        @field:NotBlank @field:Email @field:Size(max = 254) val adminEmail: String,
+        @field:NotBlank val adminEmail: String,
         @field:NotBlank @field:Size(max = 100) val adminDisplayName: String,
     )
 
@@ -110,10 +110,15 @@ class OperatorController(
         }
     }
 
-    /** JSON only: a form post from another website cannot reuse the browser's cached Basic credentials. */
+    /**
+     * Creates a stable and its admin's login with a generated password, answered once. JSON only: a form post from
+     * another website cannot reuse the browser's cached Basic credentials.
+     * Keywords: create, stable, admin, login, operator, onboarding
+     */
     @PostMapping("/api/stables", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun createStable(@Valid @RequestBody request: CreateStableRequest): CreatedStableResponse {
         requireOperator()
+        requireNewEmail(request.adminEmail)
         val password = generatePassword()
         val created = onboarding.createStable(request.stableName, request.adminEmail, request.adminDisplayName, password)
         return CreatedStableResponse(created.stable.id.toHexString(), created.stable.name, created.admin.email, password)

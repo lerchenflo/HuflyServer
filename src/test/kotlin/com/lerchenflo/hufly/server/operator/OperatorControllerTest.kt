@@ -133,6 +133,11 @@ class OperatorControllerTest {
             contentType = MediaType.APPLICATION_JSON
             content = createJson.replace("chef@hufly.test", "not-an-email")
         }.andExpect { status { isBadRequest() } }
+        mockMvc.post("/office-t3st/api/stables") {
+            header("Authorization", basic())
+            contentType = MediaType.APPLICATION_JSON
+            content = createJson.replace("chef@hufly.test", "chef@localhost")
+        }.andExpect { status { isBadRequest() } }
     }
 
     @Test
@@ -299,12 +304,12 @@ class OperatorControllerTest {
     fun `the operator can type the new password`() {
         val login = saveLogin("typed@hufly.test")
 
-        resetPassword(login.id, """{"password":"chosen-pass-42"}""").andExpect {
+        resetPassword(login.id, """{"password":"Chosen-Wort-42"}""").andExpect {
             status { isOk() }
-            jsonPath("$.password") { value("chosen-pass-42") }
+            jsonPath("$.password") { value("Chosen-Wort-42") }
         }
 
-        assertTrue(loginWorks("typed@hufly.test", "chosen-pass-42"))
+        assertTrue(loginWorks("typed@hufly.test", "Chosen-Wort-42"))
         assertTrue(accountRepository.findById(login.id)!!.mustChangePassword)
     }
 
@@ -318,11 +323,12 @@ class OperatorControllerTest {
     }
 
     @Test
-    fun `a typed password under 8 characters or over 72 bytes answers 400 and changes nothing`() {
+    fun `a typed password breaking the rules answers 400 and changes nothing`() {
         val login = saveLogin("short@hufly.test")
 
-        resetPassword(login.id, """{"password":"short7!"}""").andExpect { status { isBadRequest() } }
-        resetPassword(login.id, """{"password":"${"ä".repeat(37)}"}""").andExpect { status { isBadRequest() } }
+        resetPassword(login.id, """{"password":"Short7!"}""").andExpect { status { isBadRequest() } }
+        resetPassword(login.id, """{"password":"Aa1!${"ä".repeat(35)}"}""").andExpect { status { isBadRequest() } }
+        resetPassword(login.id, """{"password":"chosen-wort-42"}""").andExpect { status { isBadRequest() } }
 
         assertTrue(loginWorks("short@hufly.test", "old-password-1"))
         assertTrue(!accountRepository.findById(login.id)!!.mustChangePassword)
@@ -350,7 +356,7 @@ class OperatorControllerTest {
         mockMvc.post("/office-t3st/api/accounts/${login.id.toHexString()}/password") {
             header("Authorization", basic())
             contentType = MediaType.APPLICATION_FORM_URLENCODED
-            content = "password=chosen-pass-42"
+            content = "password=Chosen-Wort-42"
         }.andExpect { status { isUnsupportedMediaType() } }
 
         assertTrue(loginWorks("guarded@hufly.test", "old-password-1"))

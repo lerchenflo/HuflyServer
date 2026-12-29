@@ -8,6 +8,7 @@ import com.lerchenflo.hufly.server.account.model.JoinRequestStatus
 import com.lerchenflo.hufly.server.authentication.AuthService
 import com.lerchenflo.hufly.server.authentication.erasedEmail
 import com.lerchenflo.hufly.server.authentication.normalizeEmail
+import com.lerchenflo.hufly.server.authentication.requireNewEmail
 import com.lerchenflo.hufly.server.authentication.requireUsableEmail
 import com.lerchenflo.hufly.server.core.Clock
 import com.lerchenflo.hufly.server.core.CodedException
@@ -63,6 +64,10 @@ class UserService(
 ) {
     data class CreatedUser(val user: User, val generatedPassword: String)
 
+    /**
+     * The admin adds a member with a new login and a generated password, which must be changed after the first login.
+     * Keywords: create, member, user, login, admin, generated, password
+     */
     fun createUser(
         requester: User,
         email: String,
@@ -71,7 +76,7 @@ class UserService(
         roleTagIds: List<ObjectId>,
     ): CreatedUser {
         accessService.requireAdmin(requester)
-        val normalizedEmail = requireFreeEmail(email, ownerId = null)
+        val normalizedEmail = requireFreeEmail(email, owner = null)
         requireRoleTags(requester.stableId, roleTagIds)
         val password = generatePassword()
         val now = clock.millis()
@@ -107,6 +112,10 @@ class UserService(
         return CreatedUser(user, password)
     }
 
+    /**
+     * The admin edits a member; 403 `SELF_REGISTERED` when the email changes but the stable does not manage the login.
+     * Keywords: edit, update, member, user, email, name, phone, roles, admin
+     */
     fun updateUser(
         requester: User,
         userId: ObjectId,
@@ -117,7 +126,7 @@ class UserService(
     ): User {
         accessService.requireAdmin(requester)
         val target = stableMember(requester, userId)
-        val normalizedEmail = requireFreeEmail(email, ownerId = target.accountId)
+        val normalizedEmail = requireFreeEmail(email, owner = target)
         requireRoleTags(requester.stableId, roleTagIds)
         if (normalizedEmail != target.email) changeLoginEmail(managedAccount(requester, target), normalizedEmail)
         return userRepository.save(
@@ -265,8 +274,12 @@ class UserService(
         return password
     }
 
+    /**
+     * The member edits the own profile; email and name also change the login, the phone number only this membership.
+     * Keywords: edit, update, profile, own, email, name, phone, login
+     */
     fun updateMe(requester: User, email: String, displayName: String, phoneNumber: String?): User {
-        val normalizedEmail = requireFreeEmail(email, ownerId = requester.accountId)
+        val normalizedEmail = requireFreeEmail(email, owner = requester)
         accessService.requireAccount(requester.accountId).let { account ->
             if (normalizedEmail != account.email || displayName != account.displayName) {
                 saveAccount(account.copy(email = normalizedEmail, displayName = displayName, updatedAt = clock.millis()))
@@ -299,12 +312,18 @@ class UserService(
         }
     }
 
-    /** Logins are unique across all stables (USR-4); erased accounts keep their anonymised address. */
-    private fun requireFreeEmail(email: String, ownerId: ObjectId?): String {
+    /**
+     * Answers [email] normalized, 409 if another login has it. Logins are unique across all stables (USR-4); erased
+     * accounts keep their anonymised address. The rules for new emails are skipped for the one [owner] (null for a new
+     * member) has already, so older addresses never block saving a name or roles.
+     * Keywords: email, unique, taken, normalize, validate, unchanged, member
+     */
+    private fun requireFreeEmail(email: String, owner: User?): String {
         val normalized = normalizeEmail(email)
         requireUsableEmail(normalized)
         val existing = accountRepository.findByEmail(normalized)
-        if (existing != null && existing.id != ownerId) throw emailInUse()
+        if (existing != null && existing.id != owner?.accountId) throw emailInUse()
+        if (existing == null && normalized != owner?.email) requireNewEmail(email)
         return normalized
     }
 

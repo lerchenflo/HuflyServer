@@ -108,7 +108,7 @@ class SessionControllerTest {
         mockMvc.post("/users/me/password") {
             header("Authorization", "Bearer ${phone["accessToken"]}")
             contentType = MediaType.APPLICATION_JSON
-            content = """{"oldPassword":"Secret123","newPassword":"NewSecret1"}"""
+            content = """{"oldPassword":"Secret123","newPassword":"Reiten!42x"}"""
         }.andExpect { status { isOk() } }
 
         assertEquals(listOf("Pixel 7"), refreshTokenRepository.tokens.map { it.deviceName })

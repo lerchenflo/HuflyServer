@@ -40,7 +40,7 @@ class SignupRateLimitTest {
     private fun register(email: String, ip: String = "203.0.113.7") = mockMvc.post("/auth/register") {
         with { it.remoteAddr = ip; it }
         contentType = MediaType.APPLICATION_JSON
-        content = """{"email":"$email","password":"Secret123","displayName":"X"}"""
+        content = """{"email":"$email","password":"Reiten!42x","displayName":"X"}"""
     }
 
     private fun join(accountId: ObjectId, code: String) = mockMvc.put("/accounts/me/joinrequest") {

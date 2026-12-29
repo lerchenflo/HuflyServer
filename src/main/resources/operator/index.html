@@ -118,7 +118,7 @@ button.danger { background: transparent; color: var(--error, #BA1A1A); border: 1
       <button type="submit">Suchen</button>
     </form>
     <form id="newPassword" style="margin-top: 16px">
-      <label class="wide">Neues Passwort (leer lassen, dann wird eines erzeugt; mind. 8 Zeichen)
+      <label class="wide">Neues Passwort (leer lassen, dann wird eines erzeugt; mind. 8 Zeichen mit Groß- und Kleinbuchstabe, Ziffer und Sonderzeichen)
         <input name="password" maxlength="72" autocomplete="off" spellcheck="false">
       </label>
     </form>
@@ -249,7 +249,7 @@ function resetCell(account) {
         if (lastQuery !== null) searchAccounts(lastQuery);
       } else {
         result.className = 'result err';
-        result.textContent = response.status === 400 ? 'Passwort braucht mindestens 8 Zeichen und höchstens 72 Bytes.'
+        result.textContent = response.status === 400 ? 'Passwort braucht 8 Zeichen bis 72 Bytes, Groß- und Kleinbuchstabe, Ziffer und Sonderzeichen und keinen leicht zu erratenden Teil wie „123“ oder „passwort“.'
           : response.status === 404 ? 'Diesen Login gibt es nicht mehr.' : `Fehler ${response.status}.`;
       }
     } finally {

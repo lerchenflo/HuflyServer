@@ -29,8 +29,8 @@ class NewPasswordLengthTest {
     @Autowired lateinit var stableRepository: FakeStableRepository
 
     private val member = testUser(email = "member@hufly.test")
-    /** 37 umlauts: 37 characters, 74 bytes. */
-    private val tooLong = "ä".repeat(37)
+    /** 39 characters, 74 bytes. */
+    private val tooLong = "Aa1!" + "ä".repeat(35)
 
     @BeforeTest
     fun setUp() {
@@ -63,6 +63,6 @@ class NewPasswordLengthTest {
 
     @Test
     fun `exactly 72 bytes is fine`() {
-        changePassword("ä".repeat(36)).andExpect { status { isOk() } }
+        changePassword("Aa1!" + "ä".repeat(34)).andExpect { status { isOk() } }
     }
 }

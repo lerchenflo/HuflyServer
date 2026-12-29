@@ -76,7 +76,7 @@ class SignupControllerTest {
 
     /** A fresh self-registered login without a stable; answers its account id. */
     private fun registered(email: String = "neu@hufly.test"): ObjectId {
-        val tokens = json(call(HttpMethod.POST, "/auth/register", """{"email":"$email","password":"Secret123","displayName":"Neu"}"""))
+        val tokens = json(call(HttpMethod.POST, "/auth/register", """{"email":"$email","password":"Reiten!42x","displayName":"Neu"}"""))
         return jwtService.userIdFromAccessToken(tokens["accessToken"].asString())!!
     }
 
@@ -84,18 +84,18 @@ class SignupControllerTest {
 
     @Test
     fun `registering answers a token pair for a login without a stable`() {
-        call(HttpMethod.POST, "/auth/register", """{"email":"Neu@Hufly.test","password":"Secret123","displayName":" Neu "}""").andExpect {
+        call(HttpMethod.POST, "/auth/register", """{"email":"Neu@Hufly.test","password":"Reiten!42x","displayName":" Neu "}""").andExpect {
             status { isCreated() }
             jsonPath("$.accessToken") { isString() }
             jsonPath("$.refreshToken") { isString() }
         }
         val login = userRepository.accounts.findByEmail("neu@hufly.test")!!
         assertEquals("Neu", login.displayName)
-        assertTrue(hashEncoder.matches("Secret123", login.hashedPassword))
+        assertTrue(hashEncoder.matches("Reiten!42x", login.hashedPassword))
         assertNull(login.createdByStableId)
         assertTrue(userRepository.findByAccountIdAndDeletedFalse(login.id).isEmpty())
 
-        call(HttpMethod.POST, "/auth/login", """{"email":"neu@hufly.test","password":"Secret123"}""").andExpect { status { isOk() } }
+        call(HttpMethod.POST, "/auth/login", """{"email":"neu@hufly.test","password":"Reiten!42x"}""").andExpect { status { isOk() } }
     }
 
     @Test
@@ -118,13 +118,13 @@ class SignupControllerTest {
         call(HttpMethod.GET, "/users/me/sessions", as_ = login).andExpect { status { isOk() } }
         call(HttpMethod.GET, "/users/me/settings", as_ = login).andExpect { status { isOk() } }
         call(HttpMethod.PUT, "/users/me/settings", """{"values":{"theme":"dark"}}""", as_ = login).andExpect { status { isOk() } }
-        call(HttpMethod.POST, "/users/me/password", """{"oldPassword":"Secret123","newPassword":"Secret456"}""", as_ = login)
+        call(HttpMethod.POST, "/users/me/password", """{"oldPassword":"Reiten!42x","newPassword":"Reiten!57y"}""", as_ = login)
             .andExpect { status { isOk() } }
     }
 
     @Test
     fun `registering a taken email answers 409 EMAIL_IN_USE`() {
-        call(HttpMethod.POST, "/auth/register", """{"email":"Rider@hufly.test","password":"Secret123","displayName":"X"}""").andExpect {
+        call(HttpMethod.POST, "/auth/register", """{"email":"Rider@hufly.test","password":"Reiten!42x","displayName":"X"}""").andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("EMAIL_IN_USE") }
         }
@@ -134,12 +134,15 @@ class SignupControllerTest {
     fun `registering checks its fields`() {
         listOf(
             """{"email":"neu@hufly.test","password":"short","displayName":"X"}""",
-            """{"email":"no-email","password":"Secret123","displayName":"X"}""",
-            """{"email":"neu@hufly.test","password":"Secret123","displayName":" "}""",
-            """{"email":"neu@hufly.test","password":"Secret123","displayName":"${"x".repeat(101)}"}""",
-            """{"email":"deleted-abc@deleted.invalid","password":"Secret123","displayName":"X"}""",
+            """{"email":"neu@hufly.test","password":"Secret123","displayName":"X"}""",
+            """{"email":"neu@localhost","password":"Reiten!42x","displayName":"X"}""",
+            """{"email":"no-email","password":"Reiten!42x","displayName":"X"}""",
+            """{"email":"neu@hufly.test","password":"Reiten!42x","displayName":" "}""",
+            """{"email":"neu@hufly.test","password":"Reiten!42x","displayName":"${"x".repeat(101)}"}""",
+            """{"email":"deleted-abc@deleted.invalid","password":"Reiten!42x","displayName":"X"}""",
         ).forEach { body -> call(HttpMethod.POST, "/auth/register", body).andExpect { status { isBadRequest() } } }
         assertNull(userRepository.accounts.findByEmail("neu@hufly.test"))
+        assertNull(userRepository.accounts.findByEmail("neu@localhost"))
     }
 
     // Join with an invite code
@@ -483,7 +486,7 @@ class SignupControllerTest {
 
     @Test
     fun `deleting the account leaves every stable, the admin of a stable with others must stay`() {
-        val password = """{"password":"Secret123"}"""
+        val password = """{"password":"Reiten!42x"}"""
         val login = registered()
         val requestId = json(call(HttpMethod.PUT, "/accounts/me/joinrequest", """{"code":"ABCD2345"}""", as_ = login))["id"].asString()
         call(HttpMethod.POST, "/stables/me/joinrequests/$requestId/accept", as_ = admin.id).andExpect { status { isOk() } }
@@ -512,7 +515,7 @@ class SignupControllerTest {
         val login = registered()
         call(HttpMethod.PUT, "/accounts/me/joinrequest", """{"code":"ABCD2345"}""", as_ = login)
 
-        call(HttpMethod.DELETE, "/users/me", """{"password":"Secret123"}""", as_ = login).andExpect { status { isNoContent() } }
+        call(HttpMethod.DELETE, "/users/me", """{"password":"Reiten!42x"}""", as_ = login).andExpect { status { isNoContent() } }
 
         assertTrue(userRepository.accounts.findById(login)!!.deleted)
         assertNull(userRepository.accounts.findByEmail("neu@hufly.test"))

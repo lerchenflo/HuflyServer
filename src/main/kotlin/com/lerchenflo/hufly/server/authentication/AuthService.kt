@@ -25,6 +25,20 @@ fun requireUsableEmail(normalizedEmail: String) {
     if (normalizedEmail.endsWith("@$ERASED_EMAIL_DOMAIN")) throw badRequest("Email not allowed")
 }
 
+/** The app checks the same pattern, so change both together. */
+private val NEW_EMAIL = Regex("^[A-Za-z0-9+_.-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$")
+private const val MAX_EMAIL_LENGTH = 254
+
+/**
+ * 400 unless [email], without spaces around it, may become a login's address: at most 254 characters matching
+ * [NEW_EMAIL]. Only for new or changed emails; stored ones may be older than the rule.
+ * Keywords: email, validate, check, format, address, register, change
+ */
+fun requireNewEmail(email: String) {
+    val trimmed = email.trim()
+    if (trimmed.length > MAX_EMAIL_LENGTH || !NEW_EMAIL.matches(trimmed)) throw badRequest("Email is not valid")
+}
+
 fun erasedEmail(id: ObjectId) = "deleted-${id.toHexString()}@$ERASED_EMAIL_DOMAIN"
 
 private const val ERASED_EMAIL_DOMAIN = "deleted.invalid"

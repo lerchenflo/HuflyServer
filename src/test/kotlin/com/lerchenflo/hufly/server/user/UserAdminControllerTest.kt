@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.request
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** USR-1, USR-2, USR-5, USR-6, USR-7: HTTP mapping and validation. Business rules live in UserServiceTest. */
@@ -74,6 +75,49 @@ class UserAdminControllerTest {
     fun `create user with an invalid email answers 400`() {
         call(HttpMethod.POST, "/users", """{"email":"not-an-email","displayName":"Neu","roleTagIds":[]}""")
             .andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `create user with an email without a real domain answers 400`() {
+        call(HttpMethod.POST, "/users", """{"email":"neu@localhost","displayName":"Neu","roleTagIds":[]}""")
+            .andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `create user ignores spaces around the longest allowed email`() {
+        val email = "${"a".repeat(59)}@${"d".repeat(63)}.${"d".repeat(63)}.${"d".repeat(63)}.at"
+        call(HttpMethod.POST, "/users", """{"email":" $email ","displayName":"Neu","roleTagIds":[]}""").andExpect {
+            status { isOk() }
+            jsonPath("$.user.email") { value(email) }
+        }
+    }
+
+    @Test
+    fun `members with an email the rules refuse today can still be edited`() {
+        val old = testUser(email = "o'neil@localhost")
+        userRepository.saveWithLogin(old, hashEncoder.encode("OldSecret1"))
+        val body = """{"email":" O'Neil@localhost","displayName":"Renamed","roleTagIds":[]}"""
+
+        call(HttpMethod.PUT, "/users/${old.id.toHexString()}", body).andExpect {
+            status { isOk() }
+            jsonPath("$.displayName") { value("Renamed") }
+        }
+        call(HttpMethod.PUT, "/users/me", """{"email":"o'neil@localhost","displayName":"Me"}""", userId = old.id).andExpect {
+            status { isOk() }
+            jsonPath("$.displayName") { value("Me") }
+        }
+    }
+
+    @Test
+    fun `changing to an email the rules refuse answers 400 and keeps the old one`() {
+        val body = """{"email":"rider@localhost","displayName":"X","roleTagIds":[]}"""
+
+        call(HttpMethod.PUT, "/users/${rider.id.toHexString()}", body).andExpect { status { isBadRequest() } }
+        call(HttpMethod.PUT, "/users/me", """{"email":"rider@localhost","displayName":"X"}""", userId = rider.id)
+            .andExpect { status { isBadRequest() } }
+
+        assertEquals("rider@hufly.test", userRepository.findById(rider.id)!!.email)
+        assertEquals("rider@hufly.test", userRepository.accounts.findById(rider.accountId)!!.email)
     }
 
     @Test
@@ -175,8 +219,14 @@ class UserAdminControllerTest {
 
     @Test
     fun `own password change answers 200`() {
-        call(HttpMethod.POST, "/users/me/password", """{"oldPassword":"OldSecret1","newPassword":"NewSecret1"}""", userId = rider.id)
+        call(HttpMethod.POST, "/users/me/password", """{"oldPassword":"OldSecret1","newPassword":"Reiten!42x"}""", userId = rider.id)
             .andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `own password change checks the new password but not the old one`() {
+        call(HttpMethod.POST, "/users/me/password", """{"oldPassword":"OldSecret1","newPassword":"NewSecret1"}""", userId = rider.id)
+            .andExpect { status { isBadRequest() } }
     }
 
     @Test

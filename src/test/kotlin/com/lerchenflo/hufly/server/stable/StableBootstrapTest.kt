@@ -42,6 +42,13 @@ class StableBootstrapTest {
     }
 
     @Test
+    fun `an email the rules for new logins refuse does not stop the startup`() {
+        bootstrap.run("Teststall", "admin@localhost", "Secret123")
+
+        assertEquals(1, stableRepository.stables.size)
+    }
+
+    @Test
     fun `does nothing when the email already exists`() {
         bootstrap.run("Teststall", "admin@hufly.test", "Secret123")
 
